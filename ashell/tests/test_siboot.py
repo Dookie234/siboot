@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
 from helpers import identity, macho, make_ipa, scratch  # noqa: E402
 from siboot import app as app_mod, catalog, handoff, http as http_mod, install, main, mobiledata, sources, state, web  # noqa: E402
-from siboot.apple import portal  # noqa: E402
+from siboot.apple import gsa, portal  # noqa: E402
 from siboot.device import jit, services  # noqa: E402
 from siboot.pairing import identity as pairing_identity, netinfo  # noqa: E402
 from siboot.sign import bundle, p12  # noqa: E402
@@ -839,7 +839,7 @@ class Run(unittest.TestCase):
         patch(app_mod.session_mod, "route", lambda: None)
         patch(app_mod.flow, "load_record", lambda: self.rec)
         patch(app_mod.App, "device", lambda a: Session())
-        patch(app_mod.App, "apple", lambda a: (None, None))
+        patch(app_mod.App, "apple", lambda a, account=None: (None, gsa.Account()))
         patch(app_mod.App, "team", lambda a, apple: portal.Team("TEAM123456", "Test", "", True))
         patch(app_mod.App, "sign_in_handoff", lambda a, apple, team, cert: None)
         patch(catalog, "latest", lambda build, channel, ios: catalog.Release("0.6.2", "https://x", "v0.6.2"))
@@ -847,7 +847,7 @@ class Run(unittest.TestCase):
         cert = portal.DevCert(b"der", None, "SERIAL", "MID")
         patch(install, "shared", lambda ctx: install.Shared(cert, []))
         self.signed = []
-        patch(install, "sign", lambda ctx, sh, ipa, build, rec: self.signed.append((ipa, build)) or install.Prepared(
+        patch(install, "sign", lambda ctx, sh, ipa, build, rec, kept=None, own=None: self.signed.append((ipa, build)) or install.Prepared(
             ipa=ipa, source=ipa, bundle_id="com.SideStore.SideStore.TEAM123456", original_id="com.SideStore.SideStore",
             name="SideStore", version="0.6.2", build=catalog.SIDESTORE, expires=1900000000, cert_serial="SERIAL",
             info={}, executable="Payload/A.app/A", sidestore_executable=None))
@@ -951,7 +951,7 @@ class Run(unittest.TestCase):
         with open(custom, "wb") as f:
             f.write(ipa_bytes("com.example.mine"))
         siboot.set_custom(custom)
-        self.patch(install, "sign", lambda ctx, sh, ipa, build, rec: install.Prepared(
+        self.patch(install, "sign", lambda ctx, sh, ipa, build, rec, kept=None, own=None: install.Prepared(
             ipa=ipa, source=ipa, bundle_id="com.example.mine.TEAM123456", original_id="com.example.mine", name="A",
             version="1.0", build=None, expires=0, cert_serial="SERIAL", info={}, executable="", sidestore_executable=None))
         siboot.start_install()
@@ -987,7 +987,7 @@ class Run(unittest.TestCase):
         self.addCleanup(os.environ.pop, "SIBOOT_IOS", None)
         asked = []
         self.patch(app_mod.App, "device", lambda a: asked.append("device") or Session())
-        self.patch(app_mod.App, "apple", lambda a: asked.append("apple") or (None, None))
+        self.patch(app_mod.App, "apple", lambda a, account=None: asked.append("apple") or (None, gsa.Account()))
         siboot = self.custom(MinimumOSVersion="27.0")
         siboot.start_install()
         self.wait(siboot, lambda s: not s["run"]["running"], "the run's end")
@@ -1140,7 +1140,7 @@ class Run(unittest.TestCase):
         self.assertFalse(siboot.pauses_for_vpn())
 
     def test_cancel_while_a_popup_waits(self):
-        self.patch(app_mod.App, "apple", lambda a: a.ask("signin", "Sign in") or (_ for _ in ()).throw(
+        self.patch(app_mod.App, "apple", lambda a, account=None: a.ask("signin", "Sign in") or (_ for _ in ()).throw(
             app_mod.Cancelled("Sign-in cancelled.")))
         siboot = app_mod.App()
         siboot.choose_build(catalog.SIDESTORE, catalog.STABLE)
@@ -1210,7 +1210,7 @@ class Tools(unittest.TestCase):
         self.fake.app_ids = lambda team: [portal.AppId("A1", "com.example.quick.TEAM123456", "Quick", {}, 0)]
         self.fake.teams = lambda: [portal.Team("TEAM123456", "Test", "", True)]
         patch(app_mod.App, "device", lambda a: Session())
-        patch(app_mod.App, "apple", lambda a: (None, None))
+        patch(app_mod.App, "apple", lambda a, account=None: (None, gsa.Account()))
         patch(app_mod.App, "portal", lambda a, apple: self.fake)
         patch(app_mod.App, "team", lambda a, apple: portal.Team("TEAM123456", "Test", "", True))
         patch(install, "shared", lambda ctx: install.Shared(self.cert, ctx.portal.app_ids("TEAM123456")))
@@ -1225,8 +1225,9 @@ class Tools(unittest.TestCase):
         patch(services, "profiles", lambda s: [self.fake.profile("TEAM123456", portal.AppId(
             "A1", "com.example.quick.TEAM123456", "Q", {}, 0))])
         self.signed = []
-        patch(install, "sign", lambda ctx, sh, ipa, build, rec: self.signed.append(ipa) or install.Prepared(
-            ipa=ipa, source=ipa, bundle_id="com.example.slow.TEAM123456", original_id="com.example.slow", name="Slow",
+        self.signs = "slow"
+        patch(install, "sign", lambda ctx, sh, ipa, build, rec, kept=None, own=None: self.signed.append(ipa) or install.Prepared(
+            ipa=ipa, source=ipa, bundle_id="com.example.%s.TEAM123456" % self.signs, original_id="com.example.slow", name="Slow",
             version="1", build=None, expires=1900000000, cert_serial="SERIAL", info={}, executable="",
             sidestore_executable=None))
         patch(install, "install", lambda session, prepared, status: None)
@@ -1264,6 +1265,7 @@ class Tools(unittest.TestCase):
         self.assertEqual(kept["com.example.slow.TEAM123456"].cert_serial, "SERIAL")
         apps = {a["bundle_id"]: a for a in siboot.snapshot()["apps"]}
         self.assertEqual(sorted(apps), ["com.example.quick.TEAM123456", "com.example.slow.TEAM123456"])
+        self.assertEqual({a["name"]: len(a["profiles"]) for a in apps.values()}, {"Quick": 1, "Slow": 0})
         self.assertEqual(apps["com.example.quick.TEAM123456"]["expires"], 1893553445)
         self.assertTrue(apps["com.example.quick.TEAM123456"]["by_siboot"])
 
@@ -1331,7 +1333,7 @@ class Tools(unittest.TestCase):
         self.assertEqual((self.profiles, self.signed), ([], []))
         self.assertIn("its IPA is gone", t["error"])
         entries = install.installed()
-        entries[0].ipa = entries[1].ipa
+        entries[0].ipa, self.signs = entries[1].ipa, "quick"
         install.save(entries)
         t = self.task(siboot, "apps", lambda a: a.refresh("com.example.quick.TEAM123456"))
         self.assertEqual((t["error"], len(self.profiles), len(self.signed)), ("", 0, 1))
@@ -1387,11 +1389,7 @@ class Tools(unittest.TestCase):
             # Typed in siboot's own window: the same refresh, answered there too.
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                main.refresh_typed(siboot, lambda: None, ["siboot", "refresh"])
-                for _ in range(100):
-                    if out.getvalue():
-                        break
-                    time.sleep(0.05)
+                self.assertTrue(main.typed(main.Running(port, key), "siboot refresh"))
             self.assertIn(out.getvalue(), ("Refreshed Quick, Slow.\n", "Refreshed Slow, Quick.\n"))
         finally:
             server.stop()
@@ -1410,9 +1408,9 @@ class Tools(unittest.TestCase):
         data = p12.pkcs12(self.cert.der, self.cert.key, password, "SideStore")
         self.fake.certificate_list = lambda team, key=None: [portal.CertSummary("SERIALX", "SideStore", 0, True)]
         self.fake.certificate_with_key = lambda team, key: portal.Portal.certificate_with_key(self.fake, team, key)
-        self.patch(portal, "signs_with", lambda key: False)
+        self.patch(portal, "signs_with", lambda key, home: False)
         used = []
-        self.patch(portal, "use_key", lambda key: used.append(key))
+        self.patch(portal, "use_key", lambda key, home: used.append(key))
         siboot = app_mod.App()
         self.assertTrue(siboot.spawn_task("certs", "Checking", lambda a: a.use_certificate(data, password)))
         for _ in range(100):
@@ -1438,8 +1436,8 @@ class Tools(unittest.TestCase):
         message, then the task's result once it's said yes to."""
         self.fake.certificate_list = lambda team, key=None: [portal.CertSummary("SERIALX", "SideStore", 0, True)]
         self.fake.certificate_with_key = lambda team, key: portal.Portal.certificate_with_key(self.fake, team, key)
-        self.patch(portal, "signs_with", lambda key: False)
-        self.patch(portal, "use_key", lambda key: None)
+        self.patch(portal, "signs_with", lambda key, home: False)
+        self.patch(portal, "use_key", lambda key, home: None)
         siboot = app_mod.App()
         self.assertTrue(siboot.spawn_task("certs", "Checking", lambda a: a.use_certificate(data, password)))
         q = None
@@ -1600,13 +1598,13 @@ class MobileDataMode(unittest.TestCase):
         self.ipa = os.path.join(scratch("mobile"), "SideStore.ipa")
         with open(self.ipa, "wb") as f:
             f.write(ipa_bytes("com.SideStore.SideStore"))
-        self.patch(app_mod.App, "apple", lambda a: (None, None))
+        self.patch(app_mod.App, "apple", lambda a, account=None: (None, gsa.Account()))
         self.patch(app_mod.App, "team", lambda a, apple: portal.Team("TEAM123456", "Test", "", True))
         self.patch(app_mod.App, "sign_in_handoff", lambda a, apple, team, cert: None)
         self.patch(catalog, "latest", lambda build, channel, ios: catalog.Release("0.6.2", "https://x", "v0.6.2"))
         self.patch(catalog, "download", lambda build, channel, release, dest, progress: self.ipa)
         self.patch(install, "shared", lambda ctx: install.Shared(portal.DevCert(b"der", None, "SERIAL", "MID"), []))
-        self.patch(install, "sign", lambda ctx, sh, ipa, build, rec: install.Prepared(
+        self.patch(install, "sign", lambda ctx, sh, ipa, build, rec, kept=None, own=None: install.Prepared(
             ipa=ipa, source=ipa, bundle_id="com.SideStore.SideStore.TEAM123456", original_id="com.SideStore.SideStore",
             name="SideStore", version="0.6.2", build=catalog.SIDESTORE, expires=1900000000, cert_serial="SERIAL",
             info={}, executable="Payload/A.app/A", sidestore_executable=None))

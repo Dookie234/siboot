@@ -43,6 +43,48 @@ def published_sha256(install_sh):
     return m.group(1).lower() if m else None
 
 
+def published(client, base):
+    """(SHA-256, version) of the build published at `base`; why not, as a
+    RuntimeError."""
+    try:
+        r = client.get(base + "/ashell/install.sh")
+        script = r.text()
+    except http.HttpError as e:
+        raise RuntimeError(str(e))
+    if not r.ok:
+        raise RuntimeError("%s answered HTTP %d" % (catalog.host_of(base), r.status))
+    sha256, version = published_sha256(script), re.search(r"^VERSION=(\S+)$", script, re.M)
+    if not sha256:
+        raise RuntimeError("install.sh carries no SHA-256")
+    return sha256, version[1] if version else ""
+
+
+def installed():
+    """Whether this siboot runs from its install, which an update replaces."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return current() is not None and os.path.realpath(here) == os.path.realpath(current())
+
+
+def newer():
+    """The published version when it's another build than this one, and not of
+    an older version (a copy of install.sh that's not updated yet), else
+    None. That it can't be told is only logged (SideInstaller's
+    UpdateChecker)."""
+    if not installed():
+        return None
+    c = catalog.client(20)
+    for base in bases():
+        try:
+            sha256, version = published(c, base)
+        except RuntimeError as e:
+            log("update: not looked for at %s (%s)" % (catalog.host_of(base), e))
+            continue
+        if sha256 == sha256_of(current()) or catalog.version_numbers(version) < catalog.version_numbers(VERSION):
+            return None
+        return version
+    return None
+
+
 def version_in(zip_path):
     """The version a build says it is, read from its __init__.py."""
     try:
@@ -104,25 +146,17 @@ def place(zip_path, sha256):
 def run(progress):
     """The published build in place of this one: its version, or None when
     this one is it."""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if current() is None or os.path.realpath(here) != os.path.realpath(current()):
-        raise RuntimeError("siboot runs from %s, not from its install: run the install line instead." % here)
+    if not installed():
+        raise RuntimeError("siboot runs from %s, not from its install: run the install line instead."
+                           % os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     c = catalog.client(600)
     last = "nothing answered"
     for base in bases():
         progress("Checking %s" % catalog.host_of(base))
         try:
-            r = c.get(base + "/ashell/install.sh")
-            script = r.text()
-            if not r.ok:
-                last = "%s answered HTTP %d" % (catalog.host_of(base), r.status)
-                continue
-        except http.HttpError as e:
+            want, _ = published(c, base)
+        except RuntimeError as e:
             last = str(e)
-            continue
-        want = published_sha256(script)
-        if not want:
-            last = "install.sh carries no SHA-256"
             continue
         if sha256_of(current()) == want:
             return None

@@ -601,6 +601,11 @@ class AppService:
             raise JitError("the launch answer has no process id")
         return pid
 
+    def kill(self, pid):
+        """Ends a process (SIGKILL)."""
+        self.invoke("com.apple.coredevice.feature.sendsignaltoprocess",
+                    {"process": {"processIdentifier": I64(pid)}, "signal": I64(9)}, "signal")
+
     def processes(self):
         """The processes running on the device (what iLoader X reads from
         DVT's device info; CoreDevice's list here, as `devicectl device info
@@ -778,13 +783,13 @@ def le_hex(v):
 def prepare_region(gdb, start, size):
     """Writes one byte to every 16 KiB page of the region, which makes the
     pages usable for JIT (StikDebug's prepare_memory_region), 128 writes a
-    round, then their answers."""
+    round, then their answers. The bytes made ready."""
     page = 16384
     if size <= 0:
-        return
+        return 0
     if size > LARGEST_REGION or start + size > 0xFFFFFFFFFFFFFFFF:
         log("jit: %d bytes asked for at %#x: more than any region, skipped" % (size, start))
-        return
+        return 0
     count = (size + page - 1) // page
     refused = 0
     for first in range(0, count, 128):
@@ -799,6 +804,7 @@ def prepare_region(gdb, start, size):
                 refused += 1
     log("jit: region ready at %#x (%d bytes, %d pages%s)"
         % (start, size, count, ", %d of them refused" % refused if refused else ""))
+    return size if not refused else (count - refused) * page
 
 
 def copy_memory(gdb, dest, src, size):
@@ -957,11 +963,12 @@ def debugger_signal(stop):
     return stop[1:3] in ("00", "02", "11")
 
 
-def serve(gdb, script):
+def serve(gdb, script, prepared=lambda size: None):
     """Answers the app's JIT requests until `script` lets go, as iLoader X
     1.6 does: "detached", "ended" when the app quit meanwhile, or
     "relaunched" when it ended with exit status 45, as LiveContainer does to
-    reopen itself into an app. Universal (universal.js): `brk #0xf00d` with
+    reopen itself into an app. `prepared` gets the size of each region it was
+    given. Universal (universal.js): `brk #0xf00d` with
     the call in x16 (0 lets go, 1 a region, allocated by debugserver when x0
     is 0), the legacy call given its region when it names one (a legacy app
     inside LiveContainer), else answered with an error (`LEGACY_REFUSED`),
@@ -1028,7 +1035,7 @@ def serve(gdb, script):
                     if page == 0:
                         log("jit: debugserver couldn't allocate %d bytes (%r)" % (x1, r))
                 if page:
-                    prepare_region(gdb, page, x1)
+                    prepared(prepare_region(gdb, page, x1))
                     gdb.command("P0=%s;thread:%s;" % (le_hex(page), tid))
             elif x16 == 2:
                 log("jit: the app sent a script for StikDebug's script engine: not run")
@@ -1038,7 +1045,7 @@ def serve(gdb, script):
             if x0 and x1:
                 # A legacy app (inside LiveContainer): its region, and the
                 # debugger stays, for the universal calls that may follow.
-                prepare_region(gdb, x0, x1)
+                prepared(prepare_region(gdb, x0, x1))
             else:
                 gdb.command("P0=%s;thread:%s;" % (le_hex(LEGACY_REFUSED), tid))
                 log("jit: the app made the legacy JIT call (brk #0x69) with nothing to prepare, answered with an "
@@ -1048,7 +1055,7 @@ def serve(gdb, script):
             if x0 == 0:
                 log("jit: the app asked for a region at address 0: skipped")
             else:
-                prepare_region(gdb, x0, size)
+                prepared(prepare_region(gdb, x0, size))
             if left is not None:
                 left -= 1
                 if left == 0:
@@ -1060,6 +1067,37 @@ def serve(gdb, script):
         else:
             return "detached"
         stop = resume(gdb, "c")
+
+
+class Served:
+    """An app siboot serves, as Tools › JIT shows it: `prepared`, the bytes
+    of JIT memory it was given; `pids`, its process, then those of
+    LiveContainer's multitask windows."""
+
+    def __init__(self, own, name, bundle_id, pid):
+        self.own, self.name, self.bundle_id = own, name, bundle_id
+        self.prepared, self.pids = 0, [pid]
+
+    def add(self, size):
+        with _serving_lock:
+            self.prepared += size
+
+    def quit(self):
+        """Quits the app, which ends its session: the debugger can't let go
+        of one that still asks for memory without it crashing at its next
+        request (SideInstaller's JITSession.quit)."""
+        apps = AppService(self.own)
+        try:
+            pids = list(self.pids)
+            apps.kill(pids[0])
+            for pid in pids[1:]:
+                # They end with LiveContainer. One that didn't would keep the session going.
+                try:
+                    apps.kill(pid)
+                except JitError as e:
+                    log("jit: the window (pid %d) isn't quit: %s" % (pid, e))
+        finally:
+            apps.close()
 
 
 _serving = []
@@ -1074,7 +1112,12 @@ def serving():
         return list(_serving)
 
 
-def _serve_on(own, gdb, script, name, bundle_id, pid, follow, owns=True):
+def sessions():
+    """The apps served now, as `Served`."""
+    return [t.app for t in serving() if hasattr(t, "app")]
+
+
+def _serve_on(own, gdb, script, name, bundle_id, pid, follow, owns=True, app=None):
     """Serves on the app's own tunnel (`own`), with what StikDebug keeps for a
     debug session: the device's heartbeat answered, and a-Shell kept running
     behind the app (silent audio): a request that comes while a-Shell is
@@ -1086,6 +1129,7 @@ def _serve_on(own, gdb, script, name, bundle_id, pid, follow, owns=True):
     time is lost. While LiveContainer is served, the apps it opens in
     multitask windows are attached to and served too; the tunnel is closed
     (`owns`) once they end as well."""
+    app = app or Served(own, name, bundle_id, pid)
     beating = threading.Event()
     # One heartbeat per tunnel: a multitask window shares LiveContainer's. On
     # the lockdown route lockdownd's answers already, and a second would end it.
@@ -1107,13 +1151,12 @@ def _serve_on(own, gdb, script, name, bundle_id, pid, follow, owns=True):
                     spare = open_gdb(own)
                 except Exception as e:
                     log("jit: no spare debugger connection (%s)" % e)
-        main = [pid]
         if follow and is_live_container(bundle_id):
-            threading.Thread(target=_watch_multitask, args=(own, main, name, bundle_id, watching, windows),
+            threading.Thread(target=_watch_multitask, args=(own, app, name, bundle_id, watching, windows),
                              daemon=True, name="multitask").start()
         relaunches = 0
         while True:
-            how = serve(gdb, script)
+            how = serve(gdb, script, app.add)
             if how == "relaunched" and process is not None and relaunches < LARGEST_RELAUNCHES:
                 found = _follow_relaunch(apps, process, spare, own, name)
                 spare = None
@@ -1122,7 +1165,7 @@ def _serve_on(own, gdb, script, name, bundle_id, pid, follow, owns=True):
                 relaunches += 1
                 gdb.conn.close()
                 gdb, process = found
-                main[0] = process[0]
+                app.pids[0] = process[0]
                 try:
                     spare = open_gdb(own)
                 except Exception:
@@ -1178,7 +1221,7 @@ def _follow_relaunch(apps, old, spare, own, name):
     return gdb, found
 
 
-def _watch_multitask(own, main, name, bundle_id, done, windows):
+def _watch_multitask(own, app, name, bundle_id, done, windows):
     """LiveContainer's multitask windows (its LiveProcess extension, a
     process per window): new ones are attached to by pid and served the
     universal calls on a thread of their own, as iLoader X does. What already
@@ -1199,7 +1242,7 @@ def _watch_multitask(own, main, name, bundle_id, done, windows):
                 return
             if seen is None:
                 seen = {p for p, _ in listed}
-            m = main[0]
+            m = app.pids[0]
             if m != folder_pid:
                 for p, path in listed:
                     if p == m:
@@ -1213,7 +1256,7 @@ def _watch_multitask(own, main, name, bundle_id, done, windows):
                     continue
                 log("jit: %s opened an app in a multitask window (pid %d, %s); attaching to it" % (name, p, path))
                 t = threading.Thread(target=_serve_window, args=(own, p, "%s multitask window (pid %d)" % (name, p),
-                                                                bundle_id), daemon=True, name="jit-window-%d" % p)
+                                                                bundle_id, app), daemon=True, name="jit-window-%d" % p)
                 windows.append(t)
                 t.start()
             done.wait(MULTITASK_INTERVAL)
@@ -1221,7 +1264,7 @@ def _watch_multitask(own, main, name, bundle_id, done, windows):
         apps.close()
 
 
-def _serve_window(own, pid, name, bundle_id):
+def _serve_window(own, pid, name, bundle_id, app):
     try:
         gdb = open_gdb(own)
         try:
@@ -1232,7 +1275,11 @@ def _serve_window(own, pid, name, bundle_id):
     except Exception as e:
         log("jit: %s: %s" % (name, e))
         return
-    _serve_on(own, gdb, UNIVERSAL_JS, name, bundle_id, pid, False, owns=False)
+    app.pids.append(pid)
+    try:
+        _serve_on(own, gdb, UNIVERSAL_JS, name, bundle_id, pid, False, owns=False, app=app)
+    finally:
+        app.pids.remove(pid)
 
 
 def _heartbeat(own, done):
@@ -1275,8 +1322,10 @@ def enable(session, open_own, bundle_id, name, progress, script, arguments=()):
             except (TimeoutError, OSError):
                 pass
             return "%s started with JIT." % name
+        app = Served(own, name, bundle_id, pid)
         t = threading.Thread(target=_serve_on, args=(own, gdb, script, name, bundle_id, pid, True), daemon=True,
-                             name="jit-%s" % bundle_id)
+                             kwargs={"app": app}, name="jit-%s" % bundle_id)
+        t.app = app
         with _serving_lock:
             _serving.append(t)
         t.start()

@@ -163,8 +163,10 @@ class Session:
 
 def stand_in(app, apple):
     """`app`, signed in, with Apple stood in for."""
-    app.apple = lambda: (Session(apple), gsa.Account("a@example.com", xcode_token="t"))
-    app.i["account"]["email"] = "a@example.com"
+    account = gsa.Account("a@example.com", xcode_token="t")
+    account.save()
+    app.apple = lambda: (Session(apple), account)
+    app._show_accounts()
 
 
 class Portal(Case):

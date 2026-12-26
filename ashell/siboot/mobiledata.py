@@ -48,6 +48,7 @@ NEEDS = {
     "download": ("Next, siboot downloads the app, which needs the internet.", "the download"),
     "disk image": ("Next, siboot downloads the developer disk image and has Apple sign it for this iPhone, which "
                    "needs the internet.", "the disk image"),
+    "route": ("Next, siboot asks a server on the internet for the route.", "the route"),
 }
 
 # What a popup waits for, shown under its steps.

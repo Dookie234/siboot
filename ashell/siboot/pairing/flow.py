@@ -15,6 +15,9 @@ from ..log import line as log
 from . import announcer, identity, imported, ways
 
 DISPLAY_NAME = "siboot"
+# What someone else's Settings lists for Side by Side, apart from this
+# iPhone's own: the subnet's broadcast reaches both.
+THEIR_NAME = "siboot (Side by Side)"
 # Wrong codes in a row that end it: a mistyped digit, or the iPhone's passcode
 # typed for the code, shouldn't (SideInstaller's MAX_WRONG_CODES).
 TRIES = 5
@@ -123,11 +126,32 @@ class Failed(Exception):
 
 
 def run(on_event, cancelled=None):
-    """Pairs; the PairingRecord. `on_event(kind, value)`: ("waiting", None),
+    """Pairs this iPhone with itself; the PairingRecord, which siboot connects
+    with from then on. `on_event(kind, value)`: ("waiting", None),
     ("code", (code, attempt)), ("wrong", tries_left), ("paired", name),
     ("suspended", seconds): iOS stopped a-Shell that long (no Picture in
     Picture played), announced again since. `cancelled` (an Event): the
     page's Cancel, within a second."""
+    record = _pair(on_event, cancelled).record
+    state.write_private(record_path(), record.to_xml())
+    # Pairing with itself replaces a file imported before.
+    imported.clear()
+    on_event("paired", record.peer.name)
+    return record
+
+
+def run_theirs(on_event, cancelled=None, address=""):
+    """Pairs someone else's iPhone from its own Settings, for Side by Side:
+    (its PairingRecord, the address it paired from). The record is saved
+    nowhere. `address`: where that iPhone is, when it's known: the
+    announcement then goes straight there too."""
+    ann = _pair(on_event, cancelled, address, theirs=True)
+    on_event("paired", ann.record.peer.name)
+    return ann.record, ann.address
+
+
+def _pair(on_event, cancelled, address="", theirs=False):
+    """The Announcer, once an iPhone paired with it."""
     done = threading.Event()
     seen = {"wrong": 0}
 
@@ -144,9 +168,10 @@ def run(on_event, cancelled=None):
         elif st in ("paired", "failed", "stopped"):
             done.set()
 
-    ann = announcer.Announcer(state.home(), DISPLAY_NAME, ways.DEFAULT, on_state=on_state,
+    ann = announcer.Announcer(state.home(), THEIR_NAME if theirs else DISPLAY_NAME,
+                              ways.THEIRS if theirs else ways.DEFAULT, on_state=on_state,
                               on_log=lambda line: log("pair: %s" % line),
-                              on_suspend=lambda seconds: on_event("suspended", int(seconds)))
+                              on_suspend=lambda seconds: on_event("suspended", int(seconds)), theirs=address)
     if not ann.start():
         raise Failed(_why(ann.error))
     try:
@@ -162,14 +187,11 @@ def run(on_event, cancelled=None):
             if waited > WAIT_FOR_DEVICE and ann.state == "announcing":
                 raise Failed("Settings did not connect within 10 minutes")
         if ann.state == "paired" and ann.record:
-            state.write_private(record_path(), ann.record.to_xml())
-            # Pairing with itself replaces a file imported before.
-            imported.clear()
-            on_event("paired", ann.record.peer.name)
-            return ann.record
+            return ann
         if seen["wrong"] >= TRIES:
-            raise Failed("The code typed in Settings wasn't the one siboot showed, %d times in a row. It isn't your "
-                         "iPhone's passcode: siboot shows a new 6-digit code each time." % TRIES)
+            raise Failed("The code typed in Settings wasn't the one siboot showed, %d times in a row. It isn't %s "
+                         "iPhone's passcode: siboot shows a new 6-digit code each time." % (
+                             TRIES, "their" if theirs else "your"))
         raise Failed(_why(ann.error) if ann.error else "pairing stopped")
     finally:
         ann.stop()

@@ -8,6 +8,8 @@ import re
 import socket
 import subprocess
 
+from .. import state
+
 VPN_PEER = "10.7.0.1"
 # Which app the tunnel is, by the address it gives this device:
 # SideStore.conf (siboot's Loopback.conf is the same) and LocalDevVPN's
@@ -117,9 +119,12 @@ def route_address():
 
 def _is_vpn(iface, entry):
     """The loopback's tunnel: a utun with an 10.7.x.x address (its own, or
-    its peer's: LocalDevVPN's peer is 10.7.0.1)."""
-    return iface.startswith(("utun", "ipsec")) and (
-        entry["addr"].startswith("10.7.") or (entry["peer"] or "").startswith("10.7."))
+    its peer's: LocalDevVPN's peer is 10.7.0.1), or one next to Settings'
+    Device IP."""
+    if not iface.startswith(("utun", "ipsec")):
+        return False
+    near = {"10.7.", ".".join((state.settings()["device_ip"] or VPN_PEER).split(".")[:2]) + "."}
+    return any((a or "").startswith(tuple(near)) for a in (entry["addr"], entry["peer"]))
 
 
 def _lan(ifaces, route=None):
@@ -253,6 +258,11 @@ def vpn_of(text):
                 return {"iface": i["name"], "addr": e["addr"], "peer": e["peer"] or VPN_PEER,
                         "kind": VPN_KINDS.get(e["addr"])}
     return None
+
+
+def is_own(address):
+    """Whether `address` is one of this iPhone's own."""
+    return any(e["addr"] == address for i in parse_ifconfig(run_ifconfig()[0]) for e in i["inet"])
 
 
 def discover_vpn():

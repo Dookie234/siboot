@@ -92,6 +92,13 @@ heartbeat and CoreDeviceProxy, and the personalized disk image below iOS 26.4
 SideInstaller's own releases from its GitHub releases when it installs them;
 it doesn't redistribute them.
 
+Customize, a certificate of one's own, the location, Side by Side, the reports, the
+sounds and the translations are SideInstaller's too, written again in Python
+(`customize.py`, `tweaks.py`, `owncert.py`, `location.py`, `routes.py`,
+`planner.py`, `maps.py`, `sidebyside.py`, `report.py`, `redact.py`, `sounds.py`,
+`assets/lang`). SideInstaller made its Customize after
+[Feather](https://github.com/khcrysalis/Feather)'s.
+
 ## SideStore
 
 Settings › Developer portal and the anisette server's Client config do what
@@ -100,11 +107,33 @@ Settings › Developer portal and the anisette server's Client config do what
 answers and what their fields are called, and the names in its config file and
 its settings, so that either app reads the other's. None of its code is copied.
 
+## idevice
+
+The messages that set a location (`siboot/device/dvt.py`), the pairing with
+someone else's iPhone (`siboot/pairing/trust.py`) and the lockdown route
+(`siboot/device/lockdown.py`) are written in Python from what
+[idevice](https://github.com/jkcoxson/idevice) by Jackson Coxson does, under the
+MIT licence.
+
+## ElleKit
+
+`siboot/assets/CydiaSubstrate` is [ElleKit](https://github.com/tealbathingsuit/ellekit),
+built from the source SideInstaller vendors (its `scripts/build-ellekit.sh`).
+It goes into an app only when a tweak added in Customize needs it. BSD
+3-Clause; the licence is in `siboot/assets/ElleKit-LICENSE.txt`.
+
+## The map in Tools › Location
+
+Map pictures, streets and speed limits are © OpenStreetMap contributors
+(ODbL). siboot asks three free public servers for them as they're needed:
+OpenStreetMap's own for the pictures, FOSSGIS's Valhalla for routes and
+komoot's Photon for searches.
+
 ## What it runs on
 
 a-Shell's own Python (3.13) and its standard library, and `cryptography`
 (Apache-2.0 OR BSD-3-Clause), which a-Shell ships (3.4.8): nothing is
-installed with pip, and no library is carried here. TLS to the web is
+installed with pip, and the one library carried here is ElleKit, for tweaks. TLS to the web is
 Python's `ssl`; the tunnel's TLS-PSK is BariStore's own.
 
 Test-only (not in the program): `tests/peers/smolpeer` uses `smoltcp` (0BSD) as

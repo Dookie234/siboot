@@ -6,8 +6,9 @@ runs on, signed with your own Apple Account, from
 [a-Shell](https://apps.apple.com/app/id1473805438) or
 [a-Shell mini](https://apps.apple.com/app/id1543537943) (free, App Store): no
 computer, no certificate, no other app to pair with. It also has SideInstaller's
-tools, in SideInstaller's design: sideloaded apps and their refresh,
-certificates, pairing, JIT, entitlements and sources.
+tools, in SideInstaller's design and its ten languages: sideloaded apps and
+their refresh, pairing, JIT, the iPhone's location, installs on someone else's
+iPhone, certificates, entitlements and sources.
 
 It's a Python program that a-Shell's own Python runs, on
 [BariStore](https://github.com/barismd/BariStore)'s engine for a-Shell
@@ -63,9 +64,9 @@ trust your Apple Account in Settings › General › VPN & Device Management. A
 free account's apps last 7 days (My apps refreshes them); a paid team's last a
 year.
 
-Keep a-Shell in front while siboot works: iOS stops a-Shell in the background,
-unless a Picture in Picture keeps it running (pairing, and SideStore's
-certificate). A task iOS cut short says so: run it again with a-Shell in front.
+An install or a tool goes on when you open another app or lock the iPhone
+([how](#when-you-leave-a-shell)). Closing a-Shell ends it. A task iOS cut short
+all the same says so: run it again with a-Shell in front.
 
 [`install.sh`](install.sh) downloads [`bin/siboot.zip`](bin) from this
 repository (from jsDelivr where raw.githubusercontent.com is blocked), checks
@@ -80,6 +81,16 @@ imports from as it is.
 | `siboot refresh` | Refreshes every app siboot installed (`siboot refresh <bundle ID>`: one of them) and answers in one line. With siboot open, that one refreshes; otherwise it refreshes in this window, without the page. For a Shortcut: [below](#refreshing-from-shortcuts). |
 | `siboot openjit <bundle ID> [script]` | Opens an app with JIT ([below](#jit)), as Tools › JIT does: through siboot when it runs, else here, serving the app until it lets go or quits. The bundle ID as **My apps** shows it, or as published. |
 | `siboot openjit lc <identifier> [script]` | Opens an app inside LiveContainer with JIT, by the identifier Tools › JIT › **In LiveContainer** shows. |
+| `siboot apps` | Lists the sideloaded apps and the days each has left, the first to expire on top. |
+| `siboot install <app> [nightly]` | Installs `sidestore`, `livecontainer`, `madeira`, `altstore` or `sideinstaller`, as the Install tab does. |
+| `siboot install <file or link>` | Installs an IPA. |
+| `siboot location <place>` | Sets this iPhone's [location](#location) to a saved place, an address or coordinates (`45.46, 9.19`). `siboot location` says where it's set, and `siboot location reset` gives the iPhone its own back. |
+| `siboot places` | Lists the saved places. `siboot places add <name> <place>` saves one, `siboot places remove <name>` deletes it. |
+| `siboot route <file> [speed]` | Moves the iPhone along the way in a GPX, KML or GeoJSON file: `walk`, `cycle`, `drive`, or `recorded` for the file's own times. |
+| `siboot route [from <place>] to <place> [walk, cycle or drive]` | Plans a route along streets and goes along it. `siboot route stop` ends any route, where it got to. |
+| `siboot pairing save [folder]` | Saves the pairing file. `siboot pairing import <file>` imports one, and `siboot pairing apps` writes it into the apps that use it. |
+| `siboot devmode` | Shows Developer Mode in Settings. |
+| `siboot loopback` | Says whether Loopback is `on` or `off`. |
 | `siboot update` | Puts the published build in place of this one (also: About › Check for updates, which starts siboot again into it; or the install line again). |
 | `siboot log` | Prints siboot's log, to share when something goes wrong. |
 | `siboot --version` | Its version. |
@@ -127,6 +138,25 @@ New Automation: **Time of Day**, Daily (or **When Charger Is Connected**),
 **Run Immediately**, then **Run Shortcut** with it. Once a day keeps 7-day apps
 going.
 
+### Other commands in a Shortcut
+
+The rest of the commands do what SideInstaller's Shortcuts actions do
+([`siboot/commands.py`](siboot/commands.py)), each with an answer the next
+action can use. When siboot is open, that one does what's asked; otherwise it's
+done without the page, as a refresh is, and a quick one fits in **Execute
+Command**'s 10 seconds. Two need more:
+
+- **`siboot install`** opens siboot, since an install asks what only its page
+  can show (a password, which team signs). Use Execute Command with **Open the
+  app to execute the commands?** set to **Yes**.
+- **`siboot location`** and **`siboot route`** last only while siboot goes on
+  telling the iPhone where it is. With the same switch on Yes, siboot opens and
+  keeps at it. **Execute Long Command** works too, with no window: the location
+  then stays until `siboot location reset`.
+
+There's no command that turns Loopback on, since Shortcuts' own **Set VPN**
+does. `siboot log` is what SideInstaller calls Get Activity Log.
+
 ### JIT
 
 Tools › JIT starts an app under the debugger, from siboot X 2.3.0–2.9.0
@@ -160,7 +190,9 @@ screen comes in between. An app LiveContainer never ran gets its data
 container first. For a Shortcut on the Home Screen: **Execute Command**
 (a-Shell) with `siboot openjit lc` and the identifier shown there.
 
-From eight apps on, either list can be searched, by name or bundle ID.
+From eight apps on, either list can be searched, by name or bundle ID. While
+siboot keeps JIT on for an app, a card at the top says so, with how much memory
+the app was given and a button that quits it.
 
 ## The app
 
@@ -191,6 +223,9 @@ tab), with what a-Shell needs:
   (Triple DES and RC2, which a-Shell's `cryptography` lacks).
 - Back from the background, the page says **Reconnecting…** while siboot makes
   its listener again; after an update it reloads by itself.
+- siboot looks for a newer build each time it starts. When there's one, the
+  Install tab says so, with **Update** and **What's new**. About › **Release
+  notes** shows [CHANGELOG.md](CHANGELOG.md).
 - What a page reads by itself as it opens (the certificates, the apps on the
   iPhone) asks for nothing, and when it fails only the log says so: its button
   is there to load it.
@@ -208,10 +243,67 @@ its app, and the install failed on it.
 An app made for a newer iOS than this iPhone's stops before anything is asked
 or signed, and says which iOS it needs. When iOS refuses a fourth app (it
 allows three signed with a free Apple Account), siboot says what counts,
-expired apps too, and where to find one to delete. **Cancel** stops a download
-at once, and an install that stops leaves no signed copy behind. A finished one
-shows only what's left for you to do, such as trusting your Apple Account the
-first time; with nothing left, only the button that opens the app.
+expired apps too, and where to find one to delete. A download that breaks off
+goes on from where it stopped. **Cancel** stops one at once, and an install that
+stops leaves no signed copy behind. A finished one shows only what's left for you
+to do, such as trusting your Apple Account the first time; with nothing left,
+only the button that opens the app.
+
+Tools › **Sideloaded apps** opens each app to its provisioning profile: when it
+expires, its team and what it can use. Profiles that no app on the iPhone runs
+on any more are listed below.
+
+### When you leave a-Shell
+
+iOS stops an app in the background unless it plays something. So from your tap on,
+siboot plays silence for as long as an install or a tool runs
+([`siboot/awake.py`](siboot/awake.py)), and it goes on behind another app or with
+the iPhone locked. Other apps' sound plays on, and once siboot is done the silence
+stops. JIT and a simulated location keep it for as long as they last. Pairing and
+SideStore's certificate have their Picture in Picture instead, since there's a
+code or a next step to show.
+
+### Customize
+
+**Customize**, under the app on the Install tab, changes it before it's signed, as
+in SideInstaller 2.6.0 ([`siboot/customize.py`](siboot/customize.py)):
+
+- **The app**: its icon, name, version and identifier. Another identifier
+  installs a second copy with its own data, which takes one more of a free Apple
+  Account's App IDs.
+- **Tweaks**: `.dylib` and `.deb` files, or a `.framework` in a `.zip`, loaded in
+  the order you put them ([`siboot/tweaks.py`](siboot/tweaks.py)). For those that
+  hook with Substrate siboot adds [ElleKit](THIRD_PARTY_NOTICES.md#ellekit), and
+  the jailbreak paths they look at are pointed inside the app.
+- **Frameworks and extensions**, and the **Libraries it loads**: each can be left
+  out. That's also how to take out a tweak someone put into an IPA.
+- **Entitlements** from a file, signed in on top of those the profile gives.
+- **Properties**: light or dark, the oldest iOS it takes, Liquid Glass, its files
+  shown in Files, ProMotion, Game Mode, iPad full screen, and its URL schemes
+  removed.
+
+siboot keeps the choices with the app, so its next version is signed the same way,
+and keeps what each installed app was signed with, so a refresh gives the same app
+back.
+
+### Signing with your own certificate
+
+Settings › **Signing** says what installs sign with: your Apple Account, or a
+certificate you import, a `.p12` with its `.mobileprovision` (a paid developer
+account's or an enterprise one), or one bought on sideinstaller.net, by the link
+to its order ([`siboot/owncert.py`](siboot/owncert.py)). siboot refuses a pair iOS
+wouldn't install anything with (the profile is for another certificate or for the
+App Store alone, or either has expired) and says when this iPhone isn't in the
+profile. It then signs without asking Apple anything: no sign-in, and no App ID to
+register. An app lasts until the certificate or its profile runs out, and a refresh
+signs it with the same one. The `.p12`'s password is used once and not kept.
+
+### Several Apple IDs
+
+Settings › **Add an Apple ID** keeps more than one signed in
+([`siboot/apple/accounts.py`](siboot/apple/accounts.py)), each with its own key,
+certificate and identity. Installs and the tools use the one with the check mark;
+a refresh uses the one that signed the app.
 
 ### One certificate on two devices
 
@@ -253,9 +345,61 @@ SideStore's, AltStore's and LiveContainer's, which it suggests, and any other
 you add by its link. An app offers the newest version this iPhone's iOS runs,
 going by the oldest and newest iOS its source gives, from each source and beta
 track. The others are its version history, and those this iPhone can't run are
-greyed out with the iOS they take. A source that can't be fetched says why,
-keeps the apps it had, and is fetched again the next time Sources opens
+greyed out with the iOS they take. The list marks the apps you have and those
+with an update, and an app's page has its screenshots and what's new in each
+version. A source that can't be fetched says why, keeps the apps it had, and is
+fetched again the next time Sources opens
 ([`siboot/sources.py`](siboot/sources.py)).
+
+### Location
+
+Tools › **Location** sets where this iPhone says it is, through Apple's developer
+tools, as Xcode does ([`siboot/location.py`](siboot/location.py),
+[`siboot/device/dvt.py`](siboot/device/dvt.py)): search for a place or move the map
+under the pin, then tap **Set location**. **Save** keeps a place, and a tap on a
+saved one sets it. It needs the developer disk image, as [JIT](#jit) does.
+
+A route moves it. **Plan a route** goes along streets through the stops you add:
+driving at each road's speed limit, with the road and its sign shown as it goes,
+cycling or walking. **Play a GPX route** follows a GPX, KML or GeoJSON file, or a
+list of coordinates, at the speed you pick or the one it was recorded at. At the
+end the iPhone stays there, starts the route again or goes back to its real
+location, as you choose.
+
+iOS takes its own location back when nothing is sent for a while, so siboot sends
+the place every 4 seconds, and where a route has got to every half second, on a
+tunnel of its own. Quitting siboot or closing a-Shell gives the iPhone its own
+location back.
+
+The map is OpenStreetMap's, the search komoot's Photon and the routes FOSSGIS's
+Valhalla ([`siboot/maps.py`](siboot/maps.py),
+[`siboot/planner.py`](siboot/planner.py)): free servers with rules for fair use. So
+siboot says who it is, searches only when you tap Search, leaves a second between
+route requests, and keeps the map's pictures. Each server sees what any website
+does, this iPhone's internet address, and what it's asked for: the part of the map,
+the words, or the stops. Coordinates and saved places need none of them.
+
+### Side by Side
+
+Tools › **Side by Side** installs an app on someone else's iPhone, on the same
+Wi-Fi network, as SideInstaller's does
+([`siboot/sidebyside.py`](siboot/sidebyside.py)): SideInstaller, SideStore,
+LiveContainer + SideStore, AltStore, or an IPA of yours.
+
+1. **Pair.** Below iOS 27, type their iPhone's IP address (Settings › Wi-Fi › ⓘ):
+   siboot goes straight to it, and it shows the Trust prompt a computer gets
+   ([`siboot/pairing/trust.py`](siboot/pairing/trust.py)). On iOS 27 their iPhone
+   pairs from its own Settings, as this one does. It may do so without the address,
+   but on some networks it sees siboot only with it.
+2. **Sign in, sign and install.** Use the owner's Apple ID: the app needs it again
+   every 7 days. siboot uses it for this install and doesn't save it.
+3. **Finish.** The app gets its pairing file, and siboot lists what's left to do
+   on their iPhone.
+
+Nothing of theirs stays here: the pairing and their sign-in are forgotten once the
+app is on their iPhone, or with **Clear their details** after a run that stopped.
+Your own Apple ID can sign it too, but then only you can refresh the app, and your
+certificate isn't handed over with it.
 
 ### Colors
 
@@ -265,6 +409,33 @@ main one goes to buttons, icons, the glow at the top of each page, siboot's own
 pictures and the Picture in Picture; the secondary one tints cards, popups and
 quiet buttons, always as dark as siboot's own. The black behind them stays. A
 main color too dark or too light to read is changed only where it has to be.
+
+### Languages
+
+siboot's page speaks English, Spanish, Italian, French, Portuguese (Brazil),
+Turkish, Vietnamese, Simplified Chinese, Japanese and Korean, as SideInstaller
+does. It goes by the iPhone's language, or the one picked in Settings ›
+**Language**. The texts are in English in the code, and the page looks each one up
+in its language's table as it draws it
+([`siboot/language.py`](siboot/language.py),
+[`siboot/assets/lang`](siboot/assets/lang)); one that isn't there stays English. So
+do the log, the reports, the release notes, the terminal and what Shortcuts gets.
+
+### Sounds
+
+Taps, switches, a finished install and an error have SideInstaller's sounds, drawn
+in code ([`siboot/sounds.py`](siboot/sounds.py)). Silent Mode mutes them, and
+Settings › **Sounds** turns them off.
+
+### Report a problem
+
+Settings › **Report a problem** opens an issue on GitHub that's filled in
+([`siboot/report.py`](siboot/report.py)): what you wrote, the versions, the model,
+how siboot connects, the step that failed, the log, and the crash logs you leave
+ticked. Apple IDs, names, UDIDs and what a link carries are taken out of each line
+before it's logged ([`siboot/redact.py`](siboot/redact.py)). A log too long for a
+link is copied instead, for you to paste at the end of the issue. **Share the
+report** gives you the same as a file, and **Preview** shows it first.
 
 ### How the page is kept to this iPhone, and to itself
 
@@ -303,7 +474,14 @@ the tools), what SideInstaller does for each app (`catalog.py` downloads,
 `install.py` signs, `handoff.py` hands over), sources (`sources.py`), the page
 (`web.py`, `web.html`, SideInstaller's art in `siboot/assets`), the developer
 portal's pages (`devportal.py`), the update (`update.py`) and the commands
-(`main.py`, `command.py`). It needs nothing but Python's standard library and
+(`main.py`, `command.py`). What SideInstaller does in Swift or Rust and the
+rootshell build never had is written from SideInstaller's: Customize
+(`customize.py`, `tweaks.py`, `deb.py`, `zstd.py`, `sign/macho.py`), your own
+certificate (`owncert.py`), the location (`location.py`, `routes.py`,
+`planner.py`, `maps.py`, `device/dvt.py`), Side by Side (`sidebyside.py`,
+`pairing/trust.py`), the reports (`report.py`, `redact.py`), the release notes
+(`notes.py`), the sounds (`sounds.py`) and the commands for Shortcuts
+(`commands.py`). It needs nothing but Python's standard library and
 `cryptography`, both of which a-Shell ships (`cryptography` 3.4.8, built
 without Rust: only what that version has is used).
 
@@ -323,7 +501,8 @@ and on its owner's iPhone):
 - Python runs a-Shell's commands through `subprocess`: `internalbrowser` (the
   window's own browser), `openurl`, `pbcopy`, `ifconfig`, and `progress`, which
   tells Shortcuts how a refresh goes.
-- a-Shell runs in the background only while it plays media: a Picture in
+- a-Shell runs in the background only while it plays media: silence, played
+  through AVFoundation ([when](#when-you-leave-a-shell)), or a Picture in
   Picture of a canvas, requested on the paused video before it plays, inside
   the tap (the page's view would play it full screen otherwise).
 - iOS takes a suspended app's sockets: siboot asks its own address every 3 s
@@ -498,7 +677,8 @@ in the background), siboot can't answer, and says to close that app.
 siboot checks Loopback by connecting to 10.7.0.1 at a port it listens on
 itself: the connection reaches it only through the loopback. When it's off,
 Install and what you start show **Turn on Loopback**, and carry on by
-themselves once it answers.
+themselves once it answers. If you changed LocalDevVPN's addresses, type the
+new one in Settings › iPhone › **Device IP**.
 
 ### Mobile Data Mode (beta)
 
@@ -587,8 +767,10 @@ for t in tests/test_*.py; do python3 -I "$t"; done
 
 They want Python 3.13 or later (the stand-in iPhone's TLS-PSK uses `ssl`'s PSK
 callbacks; the rest also runs on 3.12), `cryptography` (a-Shell's 3.4.8 is
-what they're run with), and OpenSSL 3 and `dash` on the PATH. With these three
-set, the Python is checked against Rust, else those tests skip:
+what they're run with), and OpenSSL 3 and `dash` on the PATH. With Node there
+too, the page's language lookup is run on every text in every language, else that
+skips. With these three set, the Python is checked against Rust, else those tests
+skip:
 
 ```sh
 # SRP, SipHash and OPACK against the rootshell build's own code
@@ -616,25 +798,47 @@ cd ashell && python3 -c "import sys; sys.path.insert(0, '.'); from siboot import
 
 - **2.6.0** (work in progress, December 2026, on the branch `wip-2.6.0`: the
   [install line](#running-it) with `wip-2.6.0` in place of `main`).
-  - siboot's page [full screen](#the-app), as BariStore shows its store.
+  - siboot's page [full screen](#the-app), as BariStore shows its store, in
+    [ten languages](#languages) and with [sounds](#sounds).
+  - What SideInstaller had and siboot didn't: [Customize](#customize),
+    [your own certificate](#signing-with-your-own-certificate),
+    [several Apple IDs](#several-apple-ids), [Location](#location),
+    [Side by Side](#side-by-side), [Report a problem](#report-a-problem), what's
+    installed and has an update in [Sources](#sources), an app's provisioning
+    profile, the card of an app with [JIT](#jit), downloads that go on from where
+    they stopped, the release notes and the note about a newer siboot, and
+    installs that [go on behind other apps](#when-you-leave-a-shell).
   - [`siboot refresh` from a Shortcut](#refreshing-from-shortcuts): Execute
     Command ended it with "The operation took too long to complete". Execute
     Long Command does the refresh and shows how it goes, and siboot answers
-    Execute Command in time, saying what to use instead.
+    Execute Command in time, saying what to use instead. And
+    [SideInstaller's other Shortcuts actions](#other-commands-in-a-shortcut), as
+    commands.
   - Settings › [Developer portal](#developer-portal), and the anisette server's
     [Client config](#signing-in-to-apple), as SideStore has them.
   - Fixed since 2.5.0: a start held up by a slow name lookup (20 seconds in the
-    simulator), and a finished message that took the last install's remaining
-    steps with it when it was closed.
+    simulator), a finished message that took the last install's remaining steps
+    with it when it was closed, links in an IPA that lead out of the app, and a
+    certificate's long name under its button.
 
   The view was tested in the iOS 27.3 simulator (iPhone 18 Pro Max, iPad mini),
   where a small app in a-Shell's place runs siboot in its own process: shown,
   quit and opened again, handed over in an update, turned, the keyboard, the
   swipe back, the file and color pickers, the share sheet, the Home Screen and
-  back, and its web process killed. The portal and the client config were tested
-  against stand-ins for Apple's services, not against Apple, and Shortcuts' two
-  actions against a stand-in a-Shell. On a Mac with Python 3.15 and
-  `cryptography` 3.4.8: 420 tests pass, none skipped. Not yet run on an iPhone.
+  back, and its web process killed. The page's 53 screens and popups were drawn in
+  each language in WebKit, at an iPhone's width, and looked through for cut or
+  English texts; the translations haven't been read by native speakers. Stand-ins
+  took the place of Apple's services (the portal, the client config, several Apple
+  IDs), of the iPhone (its location service, and another iPhone's lockdownd for
+  Side by Side) and of a-Shell (Shortcuts' two actions). Edited apps' load commands
+  were run by a Mac's own dyld, the packages' zstd reader checked against the real
+  zstd, the sounds against SideInstaller's, sample for sample, and the map, its
+  search and the routes with a few requests to their servers. On a Mac with Python
+  3.15 and `cryptography` 3.4.8: 643 tests pass, none skipped (on 3.12, all but the
+  few that need 3.13). Not yet run on an iPhone: a tweaked app, a location, an
+  install on someone else's iPhone (nor has SideInstaller's Side by Side been) and
+  whether iOS keeps a-Shell running through an install are the first things to try
+  there.
 - **2.5.0** (December 2026), what SideInstaller 2.7.0 has for siboot.
   - A pairing file with a lockdown record connects
     [with no VPN](#with-no-vpn-a-pairing-file-with-a-lockdown-record), with

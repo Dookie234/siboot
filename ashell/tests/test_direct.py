@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import helpers  # noqa: E402  (a scratch SIBOOT_HOME)
 from siboot import app as app_mod, catalog, handoff, install, main  # noqa: E402
-from siboot.apple import portal  # noqa: E402
+from siboot.apple import gsa, portal  # noqa: E402
 from siboot.device import lockdown, services, session  # noqa: E402
 from siboot.pairing import flow, identity, netinfo  # noqa: E402
 from test_import import KEYS, RSD_PORT, UDID, Keys, MockLockdownd, first_packet  # noqa: E402
@@ -544,7 +544,7 @@ class Way(unittest.TestCase):
             f.write(b"PK")
         self.on = []
         for owner, name, value in (
-                (app_mod.App, "apple", lambda a: (None, None)),
+                (app_mod.App, "apple", lambda a, account=None: (None, gsa.Account())),
                 (app_mod.App, "team", lambda a, apple: portal.Team("TEAM123456", "Test", "", True)),
                 (app_mod.App, "sign_in_handoff", lambda a, apple, team, cert: None),
                 (app_mod.App, "get_build", lambda a, build, c, ios: (ipa, None)),
@@ -561,7 +561,7 @@ class Way(unittest.TestCase):
 
     meanwhile = None        # what happens to the network while the app is signed
 
-    def sign(self, ctx, sh, ipa, build, rec):
+    def sign(self, ctx, sh, ipa, build, rec, kept=None, own=None):
         if self.meanwhile:
             self.meanwhile()
         return install.Prepared(

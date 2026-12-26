@@ -125,9 +125,17 @@ class MockLockdownd(threading.Thread):
 
     def __init__(self, keys, hang_up=False):
         super().__init__(daemon=True)
-        self.keys, self.hang_up = keys, hang_up
+        self.hang_up = hang_up
         self.listener = socket.create_server(("127.0.0.1", 0))
         self.port = self.listener.getsockname()[1]
+        self.client_certs, self.started, self.polos, self.packets, self.errors = [], [], 0, [], []
+        self.lock = threading.Lock()
+        if keys is not None:
+            self.trust(keys)
+
+    def trust(self, keys):
+        """Opens sessions with `keys` (a Keys) from then on."""
+        self.keys = keys
         d = helpers.scratch("lockdownd")
         cert, key = os.path.join(d, "device.pem"), os.path.join(d, "device.key")
         with open(cert, "wb") as f:
@@ -138,8 +146,6 @@ class MockLockdownd(threading.Thread):
         self.ctx.load_cert_chain(cert, key)
         self.ctx.verify_mode = ssl.CERT_REQUIRED
         self.ctx.load_verify_locations(cadata=_pem(keys.root).decode())
-        self.client_certs, self.started, self.polos, self.packets, self.errors = [], [], 0, [], []
-        self.lock = threading.Lock()
 
     def run(self):
         while True:

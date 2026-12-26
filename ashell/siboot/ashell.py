@@ -91,6 +91,21 @@ def about_device():
     return ", ".join(t for t in (model, "iOS %s" % ios_text() if ios_text() else "") if t) or "an unknown device"
 
 
+def updates_to_27():
+    """Whether this iPhone is below iOS 27 and can update to it, where it
+    pairs with itself. iOS 27 runs on the iPhone 11 and SE (2nd generation)
+    and later; iPadOS 27 leaves out the A12 and A12X iPads
+    (SideInstaller's supportsSelfPairingOS)."""
+    now = ios_version()
+    if now is None or now[0] >= 27:
+        return False
+    try:
+        m = re.fullmatch(r"(iPhone|iPad)(\d+),(\d+)", os.uname().machine)
+    except (OSError, AttributeError):
+        return False
+    return bool(m) and (int(m[2]) >= 12 or (m[1] == "iPad" and int(m[2]) == 8 and int(m[3]) >= 9))
+
+
 def _run(args, timeout=10, data=None):
     """The command's exit status, or None outside a-Shell (tests, a
     computer). a-Shell's commands are no files on a PATH: they are run

@@ -10,6 +10,8 @@ import os
 import re
 import threading
 
+from . import language
+
 
 def home():
     """`$SIBOOT_HOME`, else ~/Documents/.siboot (a-Shell), else ~/.siboot."""
@@ -85,8 +87,15 @@ def read_text(name, default=""):
 # as siboot X keeps it): the JIT script picked for each app (Tools › JIT; an
 # app inside LiveContainer under "lc:" and its identifier), Pause to switch
 # VPNs, the page's two colors, six hex digits each ("": siboot's own blue), and
-# the anisette client config (anisette.CLIENT_FIELDS).
-DEFAULTS = {"jit_scripts": {}, "pause_for_vpn": False, "main_color": "", "secondary_color": "", "anisette_client": {}}
+# the anisette client config (anisette.CLIENT_FIELDS), and the imported
+# certificate installs sign with (owncert; "": the Apple ID), and where the
+# loopback finds this iPhone ("": session.LOOPBACK), for a LocalDevVPN whose
+# addresses were changed, and the email of the Apple ID in use
+# (apple/accounts.py; "": the first), and the sound effects (sounds.py), and
+# the page's language (language.py; "": the iPhone's).
+DEFAULTS = {"jit_scripts": {}, "pause_for_vpn": False, "main_color": "", "secondary_color": "", "anisette_client": {},
+            "signing_certificate": "", "device_ip": "", "apple_id": "", "sounds": True,
+            "side_app": "", "language": ""}
 
 _settings_lock = threading.Lock()
 
@@ -97,6 +106,13 @@ def _merge(into, patch):
         for k, v in patch.items():
             if k in into and type(into[k]) is type(v):
                 into[k] = v
+
+
+def ipv4(text):
+    """The IPv4 address typed ("10.7.0.1/32" too), or "". With commas too: in
+    many countries that's all an iPhone's number keyboard has."""
+    m = re.fullmatch(r"((?:\d{1,3}\.){3}\d{1,3})(?:/\d+)?", text.strip().replace(",", "."))
+    return ".".join(str(int(n)) for n in m[1].split(".")) if m and max(map(int, m[1].split("."))) < 256 else ""
 
 
 def settings():
@@ -110,6 +126,8 @@ def settings():
         s[k] = {name: v for name, v in s[k].items() if isinstance(name, str) and isinstance(v, str)}
     for k in ("main_color", "secondary_color"):
         s[k] = s[k].upper() if re.fullmatch("[0-9A-Fa-f]{6}", s[k]) else ""
+    s["device_ip"] = ipv4(s["device_ip"])
+    s["language"] = s["language"] if s["language"] in language.NAMES else ""
     return s
 
 

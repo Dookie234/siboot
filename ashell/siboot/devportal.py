@@ -58,13 +58,13 @@ class Developer:
         with self.app.lock:
             self.app._keep(portal=dict(self.app.i["portal"] or NONE, **parts))
 
-    def _listed(self, part, key, value, what):
+    def _listed(self, part, key, value):
         """One entry of a list the page shows."""
         with self.app.lock:
             entries = self.app.i["app_ids"] if part == "app_ids" else (self.app.i["portal"] or NONE)[part]
         found = next((e for e in entries or [] if e[key] == value), None)
         if not value or found is None:
-            raise Refused("That %s isn't in the list any more. Reload it." % what)
+            raise Refused("It isn't in the list any more. Reload it.")
         return found
 
     def read(self, part, p, team):
@@ -131,13 +131,13 @@ class Developer:
         return "app_ids", "Registered “%s”." % added.identifier
 
     def delete_app_id(self, p, team, app_id):
-        a = self._listed("app_ids", "id", app_id, "App ID")
+        a = self._listed("app_ids", "id", app_id)
         p.delete_app_id(team.id, app_id)
         log("portal: deleted the App ID %s" % a["identifier"])
         return "app_ids", "Deleted “%s”." % a["identifier"]
 
     def _app(self, app_id):
-        a = self._listed("app_ids", "id", app_id, "App ID")
+        a = self._listed("app_ids", "id", app_id)
         return portal.AppId(a["id"], a["identifier"], a["name"], {portal.APP_GROUPS: a["grouped"]}, a["expires"])
 
     def _assigned(self, app_id, groups):
@@ -156,7 +156,7 @@ class Developer:
 
     def set_groups(self, p, team, app_id, identifiers):
         app = self._app(app_id)
-        ids = [self._listed("groups", "identifier", g, "app group")["id"] for g in identifiers]
+        ids = [self._listed("groups", "identifier", g)["id"] for g in identifiers]
         p.set_groups(team.id, app, ids)
         self._assigned(app_id, identifiers)
         log("portal: %s has %s" % (app.identifier, ", ".join(identifiers) or "no app group"))
@@ -179,11 +179,11 @@ class Developer:
     def profile(self, profile_id):
         """One of the listed profiles, as a file."""
         p, team = self._signed_in()
-        listed = self._listed("profiles", "id", profile_id, "profile")
+        listed = self._listed("profiles", "id", profile_id)
         return self._file(listed["name"], p.profile_by_id(team.id, profile_id))
 
     def delete_profile(self, p, team, profile_id):
-        listed = self._listed("profiles", "id", profile_id, "profile")
+        listed = self._listed("profiles", "id", profile_id)
         p.delete_profile(team.id, profile_id)
         log("portal: deleted the profile %s" % listed["name"])
         return "profiles", "Deleted “%s”." % listed["name"]
@@ -218,14 +218,14 @@ class Developer:
         return "groups", "Added “%s”." % identifier
 
     def rename_group(self, p, team, group_id, name):
-        group = self._listed("groups", "id", group_id, "app group")
+        group = self._listed("groups", "id", group_id)
         if not name.strip():
             raise Refused("Type a name.")
         p.rename_group(team.id, group, name.strip())
         return "groups", "Renamed “%s”." % group["identifier"]
 
     def delete_group(self, p, team, group_id):
-        group = self._listed("groups", "id", group_id, "app group")
+        group = self._listed("groups", "id", group_id)
         p.delete_group(team.id, group_id)
         log("portal: deleted the app group %s" % group["identifier"])
         return "groups", "Deleted “%s”." % group["identifier"]
@@ -241,14 +241,14 @@ class Developer:
         return "devices", "Registered “%s”." % (name.strip() or "Device")
 
     def rename_device(self, p, team, udid, name):
-        device = self._listed("devices", "udid", udid, "device")
+        device = self._listed("devices", "udid", udid)
         if not name.strip():
             raise Refused("Type a name.")
         p.rename_device(team.id, device, name.strip())
         return "devices", "Renamed to “%s”." % name.strip()
 
     def delete_device(self, p, team, udid):
-        device = self._listed("devices", "udid", udid, "device")
+        device = self._listed("devices", "udid", udid)
         p.delete_device(team.id, device)
         log("portal: removed a device")           # a device's name is often its owner's
         return "devices", "Removed “%s”." % device["name"]

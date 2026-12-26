@@ -6,6 +6,8 @@
     siboot openjit APP open APP with JIT
     siboot openjit lc APP
                        open an app inside LiveContainer with JIT
+    siboot apps, install, location, places, route, pairing, devmode, loopback
+                       what SideInstaller's Shortcuts actions do (commands.py)
     siboot update      update siboot
     siboot log         print the log
     siboot --version
@@ -15,8 +17,8 @@ full screen in a view of its own (bridge.py), or in that window's browser
 where that can't be (`internalbrowser`): a-Shell keeps running only while
 it's in front, or while a Picture in Picture it plays is shown (pairing), and
 Safari would leave it in the background with nothing playing. Typed in that
-window while it runs: `quit` quits, `log` prints the log, `refresh`
-refreshes; an empty line does nothing. `siboot` typed in another window finds
+window while it runs: `quit` quits, `log` prints the log, and every other
+command is done there; an empty line does nothing. `siboot` typed in another window finds
 the running one and shows its page there, and `siboot refresh`
 (a Shortcut's Execute Long Command, README) has it refresh, or refreshes
 without the page when none runs, answering in one line as BariStore's
@@ -27,23 +29,33 @@ makes its page's listener again when iOS took it (web.py), and starts again
 into a new build after an update, at the same address (the page reloads by
 itself)."""
 
+import contextlib
 import os
 import queue
+import shlex
 import socket
 import sys
 import textwrap
 import threading
 import time
 
-from . import VERSION, ashell, held, state
+from . import VERSION, ashell, held, sounds, state
 from .log import line as log
 
 UPDATED = 75        # main()'s answer when siboot is to start again into a new build
 
 USAGE = """siboot          open siboot
+siboot apps     your apps' days
 siboot refresh  refresh your apps
 siboot refresh BUNDLE-ID
                 refresh one app
+siboot install APP [nightly]
+                sidestore, madeira
+                livecontainer,
+                altstore or
+                sideinstaller
+siboot install FILE or LINK
+                install an .ipa
 siboot openjit APP [script]
                 open APP with JIT
                 (its bundle id)
@@ -51,6 +63,31 @@ siboot openjit lc APP [script]
                 open APP with JIT
                 in LiveContainer
                 (its identifier)
+siboot location PLACE
+                set the location:
+                a saved place, an
+                address or 45, 9
+siboot location where it's set
+siboot location reset
+siboot places   your saved places
+siboot places add NAME PLACE
+siboot places remove NAME
+siboot route FILE [SPEED]
+                go along a GPX
+                file: walk, cycle,
+                drive or recorded
+siboot route from PLACE to PLACE
+                [walk, cycle or
+                drive]
+siboot route to PLACE
+siboot route stop
+siboot pairing save [FOLDER]
+siboot pairing import FILE
+siboot pairing apps
+                write it into apps
+siboot devmode  show Developer
+                Mode in Settings
+siboot loopback is it on
 siboot update   update siboot
 siboot log      print the log
 siboot --version"""
@@ -165,6 +202,7 @@ class Running:
     def __init__(self, port, key, pid=None):
         self.port, self.key, self.pid = port, key, pid
         self.front = False      # its page is shown (`task_taker`)
+        self.show = lambda: show_page(self.url())       # brings its page in front
 
     @classmethod
     def load(cls):
@@ -288,32 +326,45 @@ class Shortcut:
 
 # What runs this command (main): nobody but the user, unless main says so.
 shortcut = Shortcut()
+handed = {}             # what goes from one build to the next (launcher.py)
 
 
 def main(argv, restarted=False, kept=None):
     """The command's exit status, or UPDATED. Shortcuts drops the answer of a
     command that failed ("Command exited with status 1."), so one it runs
-    without a window always ends well: its answer says what went wrong."""
-    global shortcut
+    without a window always ends well: its answer says what went wrong. A
+    build that starts after an update opens siboot, whatever command had."""
+    global shortcut, handed
+    from . import commands
     os.makedirs(state.home(), exist_ok=True)
+    handed = {} if kept is None else kept
+    try:
+        folder = os.getcwd()
+    except OSError:
+        folder = os.path.dirname(state.home())
     asked = leave_group_folder()
-    if argv and argv[0] in ("refresh", "openjit"):
+    argv = [] if restarted else argv
+    if argv and (argv[0] in ("refresh", "openjit") or argv[0] in commands.KNOWN):
         shortcut = Shortcut(asked, ashell.context())
         try:
-            code = run(argv, restarted, kept)
+            code = run(argv, restarted, folder)
             return 0 if shortcut.away else code
         finally:
             shortcut = Shortcut()
-    return run(argv, restarted, kept)
+    return run(argv, restarted, folder)
 
 
-def run(argv, restarted, kept):
+def run(argv, restarted, folder):
+    from . import commands
     command = argv[0] if argv else None
     if command in ("--version", "-V"):
         say("siboot %s" % VERSION)
         return 0
     lc = argv[1:2] == ["lc"]
     known = {None: 1, "update": 1, "log": 1, "refresh": 2, "openjit": 4 if lc else 3}
+    if command in commands.KNOWN:
+        shortcut.report()
+        return commands.run(argv, folder, task_taker(Running.load()))
     if command in ("-h", "--help", "help") or command not in known or len(argv) > known[command] or \
             (command == "openjit" and len(argv) < (3 if lc else 2)):
         say(USAGE)
@@ -344,7 +395,7 @@ def run(argv, restarted, kept):
         say(style(BOLD, "siboot is running already."))
         show_page(there.url())
         return 0
-    return serve(running, restarted, {} if kept is None else kept)
+    return serve(running, restarted, handed)
 
 
 def update():
@@ -371,17 +422,20 @@ def one_line(text):
     return " ".join(str(text).split())
 
 
-def ended(task, asked=None, failing=FAILING):
+def ended(task, asked=None, failing=FAILING, said=None):
     """A task's answer in one plain line (a Shortcut gets the command's
-    output: BariStore 1.2.4-alpha.1); whether it went well."""
+    output: BariStore 1.2.4-alpha.1); whether it went well. `said`: what to
+    say instead when it did, nothing when that's empty."""
     error = one_line(task.get("error") or "")
     if asked:
         where = "then refresh from My apps" if failing == FAILING else "and try there"
         say("%s: %s needs an answer on siboot's page. Type siboot, %s." % (failing, asked, where))
     elif error:
         say("%s: %s" % (failing, error[:1].lower() + error[1:]))
-    else:
+    elif said is None:
         say(one_line(task.get("result") or "Done."))
+    elif said:
+        say(said)
     return not error and not asked
 
 
@@ -389,8 +443,10 @@ def task_taker(running):
     """The siboot that runs already and does this command's task, or None:
     the command does it itself. It has to go on running meanwhile: its page
     is in front, or it runs in this very process (a-Shell runs a Shortcut's
-    command itself, so as long as that runs, siboot does). Behind another
-    app iOS stops it within seconds, and the task with it (BariStore 1.4.1).
+    command itself, so as long as that runs, siboot does), or silent audio
+    keeps it running (awake.py: a location that's set, a JIT session). Behind
+    another app iOS stops it within seconds otherwise, and the task with it
+    (BariStore 1.4.1).
 
     A stopped siboot leaves a connection waiting: it gets 1.5 s to answer.
     One in this process gets a few tries, since iOS may have taken its
@@ -410,23 +466,38 @@ def task_taker(running):
         return None
     running.front = answer.get("front") is True
     # An older siboot says neither: it takes the task, as it did.
-    if "pid" in answer and not running.front and answer["pid"] != os.getpid():
+    if "pid" in answer and not running.front and answer["pid"] != os.getpid() and answer.get("awake") is not True:
         log("siboot runs already, but not in front: the task runs here")
         return None
     return running
 
 
-def follow(snapshot, on_question, failing=FAILING):
+def the_task(s):
+    return s.get("task")
+
+
+def the_install(s):
+    """An install, as `follow` reads a task."""
+    r = s.get("run") or {}
+    if not (r.get("running") or r.get("error") or r.get("done")):
+        return None
+    return {"title": "Installing", "running": r.get("running"), "status": r.get("status"), "error": r.get("error"),
+            "result": "%s." % (r.get("done") or {}).get("title", "Installed")}
+
+
+def follow(snapshot, on_question, failing=FAILING, said=None, what=the_task):
     """A task (a refresh, a JIT launch) followed to its end: its answer said;
     0 when it went well, None when Shortcuts won't wait for it any longer
     (`Shortcut.over`). `snapshot()`: siboot's state, None when it didn't
     answer. `on_question(question)`: what to do with a question it asks;
-    the title to report it by when it was answered with Cancel."""
+    the title to report it by when it was answered with Cancel. `said`: what
+    to say once it went well, or a function of siboot's state that does, else
+    the task's own answer. `what(state)`: what's followed."""
     lost, seen, asked = 0, None, None
     while True:
         time.sleep(0.5)
         s = snapshot()
-        if shortcut.over() and (s is None or (s.get("task") or {}).get("running")):
+        if shortcut.over() and (s is None or (what(s) or {}).get("running")):
             return None
         if s is None:
             lost += 1
@@ -440,12 +511,12 @@ def follow(snapshot, on_question, failing=FAILING):
         if q and q.get("id") != seen:
             seen = q.get("id")
             asked = on_question(q) or asked
-        task = s.get("task")
+        task = what(s)
         if task is None:
             say("It ended: its answer is on siboot's page.")
             return 0
         if not task.get("running"):
-            return 0 if ended(task, asked, failing) else 1
+            return 0 if ended(task, asked, failing, said(s) if callable(said) else said) else 1
         shortcut.report(task)
 
 
@@ -460,25 +531,30 @@ def too_short(said, failing):
     return "%s: Shortcuts' Execute Command stops after 10 seconds. In the shortcut, %s." % (said, instead)
 
 
-def run_there(running, request, failing):
+def run_there(running, request, failing, said=None, what=the_task):
     """A task of the siboot that runs already (`task_taker`): started there,
     its page showing it too. A question it asks is answered on its page,
     shown here; with no window to show it in and the page not in front, it's
-    answered with Cancel, as without the page (`run_here`)."""
+    answered with Cancel, as without the page (`run_here`). `said`, `what`:
+    `follow`'s."""
     alone = shortcut.away and not running.front
     reply = running.ask("api/action", dict(request, alone=True) if alone else request, timeout=8)
     if not reply or reply.get("ok") is not True:
-        say("%s: %s" % (failing, one_line((reply or {}).get("message") or "siboot didn't answer.")))
+        why = one_line((reply or {}).get("message") or "siboot didn't answer.")
+        say("%s: %s" % (failing, why if why.startswith("siboot") else why[:1].lower() + why[1:]))
         return 1
+    if "message" in reply:          # done at once: there's no task to follow
+        say(said if isinstance(said, str) else one_line(reply["message"] or "Done."))
+        return 0
 
     def question(q):
         if alone:
             running.ask("api/action", {"action": "answer", "id": q.get("id"), "value": None})
             return q.get("title") or "A question"
         if not shortcut.away:
-            show_page(running.url())
+            running.show()
 
-    code = follow(lambda: running.ask("api/state?command", timeout=8), question, failing)
+    code = follow(lambda: running.ask("api/state?command", timeout=8), question, failing, said, what)
     if code is None:
         say(too_short("Not done yet, and siboot goes on while %s is open" % ashell.app_name(), failing))
         return 1
@@ -503,12 +579,13 @@ def loopback(on):
         wireguard.start()
 
 
-def run_here(tool, title, job, failing, wait=lambda: None):
+def run_here(tool, title, job, failing, wait=lambda app: None, said=None):
     """A task with no siboot running: done in this window, without the page.
     A question it asks (a sign-in, a team, a download) needs the page: it's
     answered with Cancel, and said. Mobile Data Mode isn't offered
-    (`headless`): on mobile data alone, it says so. `wait()`: what to wait
-    for once it ended, before the tunnel closes (an app JIT serves)."""
+    (`headless`): on mobile data alone, it says so. `wait(app)`: what to wait
+    for once it ended, before the tunnel closes (an app JIT serves, a
+    location that's set). `said`: `follow`'s."""
     from . import app as app_mod
     held.start()
     loopback(True)
@@ -521,14 +598,15 @@ def run_here(tool, title, job, failing, wait=lambda: None):
             app.answer(q.get("id"), None)
             return q.get("title") or "A question"
 
-        code = follow(app.snapshot, cancel, failing)
+        code = follow(app.snapshot, cancel, failing, said)
         if code is None:
             app.cancel_task()
             say(too_short(failing, failing))
             return 1
-        wait()
+        wait(app)
         return code
     finally:
+        app.location.shut()
         if shortcut.brief:
             # Shortcuts waits for the command's end too: what's left ends by itself, WireGuard's port let go
             # first (a-Shell keeps running, and the next siboot needs it).
@@ -547,7 +625,32 @@ def refresh_here(only):
     return run_here("apps", "Refreshing", lambda x: x.refresh(only), FAILING)
 
 
-def _serving_ends():
+@contextlib.contextmanager
+def answering(app):
+    """siboot's address answering for `app`, with no page opened, for as long
+    as a command holds something (commands._hold): the next command finds it
+    there. What Quit siboot on its page sets."""
+    from . import web
+    saved = Running.load()
+    running = Running(free_port(saved.port if saved else None), saved.key if saved else os.urandom(16).hex())
+    over = threading.Event()
+    server = web.Web(app, running.port, running.key, over.set)
+    try:
+        server.start()
+    except OSError as e:
+        log("siboot can't answer on port %d: %s" % (running.port, e))
+        yield over
+        return
+    running.save(os.getpid())
+    threading.Thread(target=server.watch, daemon=True, name="watch").start()
+    try:
+        yield over
+    finally:
+        server.stop()
+        running.save()
+
+
+def _serving_ends(app):
     """Waits for the apps JIT serves (an emulator's JIT requests) to let go or
     quit: `siboot openjit` without the page ends with them. Shortcuts'
     Execute Command won't wait for that, and it's said."""
@@ -603,37 +706,64 @@ def open_jit_lc(bundle_id, script, there):
                     _serving_ends)
 
 
-def refresh_typed(app, show, parts):
-    """`refresh` (or `siboot refresh`, with a bundle ID or not) typed in
-    siboot's window: the page's refresh, its answer said here at its end.
-    `show()` brings the page in front, for a question."""
-    from .app import BUSY
-    args = parts[2:] if parts[0] == "siboot" else parts[1:]
-    only = args[0] if args else None
-    if not app.spawn_task("apps", "Refreshing", lambda x: x.refresh(only)):
-        say("%s: %s" % (FAILING, BUSY))
-        return
-    threading.Thread(target=follow, args=(app.snapshot, lambda q: show()), daemon=True, name="refresh").start()
+def typed(running, line):
+    """A command typed in siboot's own window (`refresh`, `siboot refresh`…):
+    done by this siboot, as one typed in another window is, and its answer
+    said here at its end. False when it's no command."""
+    from . import commands
+    try:
+        words = shlex.split(line)
+    except ValueError:
+        words = line.split()
+    if words[:1] == ["siboot"]:
+        words = words[1:]
+    if words == ["help"]:
+        say(USAGE)
+    elif words[:1] == ["refresh"] and len(words) < 3:
+        refresh_there(running, words[1] if len(words) > 1 else None)
+    elif words[:2] == ["openjit", "lc"] and len(words) in (3, 4):
+        open_jit_lc(words[2], words[3] if len(words) > 3 else None, running)
+    elif words[:1] == ["openjit"] and len(words) in (2, 3):
+        open_jit(words[1], words[2] if len(words) > 2 else None, running)
+    elif words and words[0] in commands.KNOWN:
+        commands.run(words, os.path.dirname(state.home()), running)
+    else:
+        return False
+    return True
 
 
-def read_lines(typed):
-    """The window's lines into `typed`, then None at the input's end."""
+def done_here(running, line):
+    if not typed(running, line):
+        lines("siboot runs here: quit closes it, log prints its log, refresh refreshes your apps. help lists the "
+              "rest.")
+
+
+def read_lines(read):
+    """The window's lines into `read`, then None at the input's end."""
     while True:
         line = read_line()
-        typed.put(line)
+        read.put(line)
         if line is None:
             return
 
 
-def serve(saved, restarted, kept):
+def open_with(page, steps):
+    """A command that takes a siboot that goes on running, when none does:
+    opens it at `page` (web.html's routes), and has `steps(running)` ask it
+    for the rest, as they'd ask one that ran already."""
+    return serve(Running.load(), False, handed, page, steps)
+
+
+def serve(saved, restarted, kept, page="", steps=None):
     """siboot: serves its page until it's quit (Settings › Quit siboot, quit
     or Ctrl-C in its window) or updated (then main() answers UPDATED). What
     goes from one build to the next is in `kept` (launcher.py): the page's
     own view (bridge.py), closed however siboot ends but for an update, and
-    the one reader of the window's lines (`serving`)."""
+    the one reader of the window's lines (`serving`). `page`, `steps`:
+    `open_with`'s."""
     from . import app as app_mod
     from . import bridge as bridge_mod
-    from . import web
+    from . import sidebyside, web
     if not restarted:
         say(style(BOLD, "siboot %s" % VERSION))
         say(style(DIM, "an app by Frizzle"))
@@ -645,6 +775,7 @@ def serve(saved, restarted, kept):
     held.start()
     loopback(True)
     app = app_mod.App()
+    sidebyside.sweep()
     events = queue.Queue()
     app.on_updated = lambda: events.put("updated")
     bridge = bridge_mod.Bridge.make(kept.pop("own", None))
@@ -657,12 +788,17 @@ def serve(saved, restarted, kept):
             say("siboot can't serve its page on port %d: %s" % (port, e))
             return 1
         running.save(os.getpid())
+        running.show = lambda: bridge.shown() or show_page(running.url())
         threading.Thread(target=server.watch, daemon=True, name="watch").start()
         log("siboot %s %s on port %d, on %s" % (VERSION, "started again" if restarted else "starting", port,
                                                 ashell.about_device()))
-        open_page(bridge, running, restarted, moved=saved is None or port != saved.port)
+        open_page(bridge, running, restarted, moved=saved is None or port != saved.port, page=page)
         app.refresh_catalog()
-        event = serving(app, events, kept, lambda: bridge.shown() or show_page(running.url()))
+        app.look_for_update()
+        sounds.prepare()
+        if steps is not None:
+            threading.Thread(target=begin, args=(steps, running), daemon=True, name="command").start()
+        event = serving(running, events, kept)
         if event == "updated":
             own = bridge.hand_over()
             if own:
@@ -671,6 +807,7 @@ def serve(saved, restarted, kept):
         bridge.stop()
     server.stop()
     running.save()
+    app.location.shut()
     app.drop_session()
     loopback(False)
     held.stop()
@@ -682,32 +819,41 @@ def serve(saved, restarted, kept):
     return 0
 
 
-def open_page(bridge, running, restarted, moved):
+def begin(steps, running):
+    from . import commands
+    try:
+        steps(running)
+    except commands.Refused as why:
+        say(str(why))
+
+
+def open_page(bridge, running, restarted, moved, page=""):
     """The page, full screen, or in a-Shell's browser where that can't be.
     After an update it's there already, in the view the build before left or
     in the browser, and loads itself again, unless siboot's port `moved`. A
     build before that used the browser: the page is full screen from now on."""
+    url = running.url() + ("#" + page if page else "")
     if bridge.shown():
         if moved:
-            bridge.load(running.url())
-    elif not bridge.present(running.url(), ashell.context()) and (moved or not restarted):
-        show_page(running.url())
+            bridge.load(url)
+    elif not bridge.present(url, ashell.context()) and (moved or not restarted):
+        show_page(url)
     if not restarted:
         say(style(GREEN, "▶") + " " + style(BOLD, "siboot runs in this window."))
         if not bridge.shown():
             say(style(DIM, "Type quit to close it, log for"))
             say(style(DIM, "its log, refresh to refresh your"))
-            say(style(DIM, "apps."))
+            say(style(DIM, "apps, help for the rest."))
 
 
-def serving(app, events, kept, show):
+def serving(running, events, kept):
     """What ends siboot, once it does: "quit" or "updated". Meanwhile, what's
     typed in its window. The lines come from one reader kept across builds: a
     reader of the build before would take a Return meant for this one."""
-    typed = kept.get("lines")
-    if typed is None:
-        typed = kept["lines"] = queue.Queue()
-        threading.Thread(target=read_lines, args=(typed,), daemon=True, name="stdin").start()
+    read = kept.get("lines")
+    if read is None:
+        read = kept["lines"] = queue.Queue()
+        threading.Thread(target=read_lines, args=(read,), daemon=True, name="stdin").start()
     try:
         while True:
             try:
@@ -715,23 +861,20 @@ def serving(app, events, kept, show):
             except queue.Empty:
                 pass
             try:
-                line = typed.get_nowait()
+                line = read.get_nowait()
             except queue.Empty:
                 continue
-            # "quit" quits, "log" prints the log, "refresh" refreshes, other
+            # "quit" quits, "log" prints the log, a command is done, other
             # words get a hint; an empty line and the input's end do nothing
             # (a Shortcut's Execute Command can send one: BariStore 1.2.4-alpha.1).
             if line is None or not line.strip():
                 continue
             word = line.strip()
-            parts = word.split()
             if word in ("q", "quit", "exit"):
                 return "quit"
             if word in ("log", "siboot log"):
                 say(state.read_text("siboot.log").rstrip())
-            elif parts[:1] == ["refresh"] or parts[:2] == ["siboot", "refresh"]:
-                refresh_typed(app, show, parts)
             else:
-                lines("siboot runs here: quit closes it, log prints its log, refresh refreshes your apps.")
+                threading.Thread(target=done_here, args=(running, word), daemon=True, name="typed").start()
     except KeyboardInterrupt:
         return "quit"

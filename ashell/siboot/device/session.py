@@ -46,10 +46,19 @@ from .tcp import Reassembler, Stack, TcpError
 LOOPBACK = "10.7.0.1"
 PAIRING_PORT = 49152
 
+
+def loopback():
+    """Where the loopback finds this iPhone: `LOOPBACK`, or Settings' Device
+    IP, for a LocalDevVPN whose addresses were changed."""
+    return state.settings()["device_ip"] or LOOPBACK
+
+
 # The apps that loop 10.7.0.1 back to this iPhone.
 WIREGUARD, LOCALDEVVPN = "WireGuard", "LocalDevVPN"
 
 NO_VPN = "Loopback isn't on. Turn it on in WireGuard, then try again."
+OWN_ADDRESS = ("Device IP is %s, one of this iPhone's own addresses, and iOS won't let an app connect to those. In "
+               "Settings, under iPhone, set Device IP back to 10.7.0.1, the default: the tunnel's other end, not its own.")
 NO_ROUTE = "No connection to the device. Join Wi-Fi and turn on Loopback in WireGuard."
 # With a pairing file that needs no VPN (`direct_endpoints`).
 NO_NETWORK = ("siboot connects to this iPhone over Wi-Fi. Join a network, or turn on Personal Hotspot, then try "
@@ -147,7 +156,7 @@ def lockdown_endpoint():
     host, _, port = v.rpartition(":")
     if host and port.isdigit():
         return LockdownAt(host, int(port))
-    return LockdownAt(LOOPBACK, lockdown.PORT)
+    return LockdownAt(loopback(), lockdown.PORT)
 
 
 # lockdownd with no VPN, at this iPhone's own address on `iface`.
@@ -224,19 +233,27 @@ def vpn_up(tries=2, quiet=False):
     # VPN comes back (BariStore 1.1.0's logs). Through WireGuard the second
     # waits longer: the WireGuard app waits up to 5 s before it shakes hands
     # again with a server that hadn't answered (siboot not running yet).
+    host = loopback()
+    if _own_address(host):
+        return False        # it would answer itself
     for at in range(tries):
         if at:
             time.sleep(0.3)
         wait = 5.0 if at and (netinfo.discover_vpn() or {}).get("kind") == WIREGUARD else 0.8
         try:
-            if tcp_echo(LOOPBACK, wait):
+            if tcp_echo(host, wait):
                 return True
             if not quiet:
-                log("device: nothing came back from %s" % LOOPBACK)
+                log("device: nothing came back from %s" % host)
         except OSError as e:
             if not quiet:
-                log("device: %s: %s" % (LOOPBACK, e))
+                log("device: %s: %s" % (host, e))
     return False
+
+
+def _own_address(host):
+    """Whether Settings' Device IP is this iPhone's own address."""
+    return host != LOOPBACK and netinfo.is_own(host)
 
 
 def loopback_kind():
@@ -252,8 +269,10 @@ def loopback_kind():
 
 def not_up_why():
     """Why the loopback doesn't answer: WIREGUARD_TAKEN when WireGuard is on
-    but siboot's server hasn't its port (another app holds it), else
-    NO_VPN."""
+    but siboot's server hasn't its port (another app holds it),
+    OWN_ADDRESS when Device IP can't be it, else NO_VPN."""
+    if _own_address(loopback()):
+        return OWN_ADDRESS % loopback()
     held = wireguard.status()
     if held and held["error"] and (netinfo.discover_vpn() or {}).get("kind") == WIREGUARD:
         return WIREGUARD_TAKEN
@@ -338,15 +357,18 @@ def _forget_port():
 SERVICE = "_remotepairing._tcp.local"
 
 
-def advertised_ports(wait=1.0):
+def advertised_ports(wait=1.0, at=None):
     """The ports this device's mDNSResponder gives for its RemotePairing
     service (`_remotepairing._tcp`, which StikDebug browses for): a question
     sent as a legacy unicast one (from a port other than 5353, answered to
     it) to this device's own Wi-Fi address, the way the pairing announcement
-    reaches mDNSResponder. [] when nothing answers, or off Wi-Fi."""
-    wifi = netinfo.discover()["wifi"]
-    if not wifi:
-        return []
+    reaches mDNSResponder; or another iPhone's, at its address `at`. [] when
+    nothing answers, or off Wi-Fi."""
+    if at is None:
+        wifi = netinfo.discover()["wifi"]
+        if not wifi:
+            return []
+        at = wifi["addr"]
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     ports, instances = [], set()
     try:
@@ -354,7 +376,7 @@ def advertised_ports(wait=1.0):
 
         def ask(name, kind):
             s.sendto(mdns.header(0, flags=0, questions=1) + mdns.name(name) + struct.pack(">HH", kind, 1),
-                     (wifi["addr"], mdns.PORT))
+                     (at, mdns.PORT))
 
         ask(SERVICE, mdns.PTR)
         end, asked = time.monotonic() + wait, False
@@ -394,6 +416,35 @@ def advertised_ports(wait=1.0):
     return ports
 
 
+def reach(host, port=lockdown.PORT, timeout=6):
+    """Whether anything is at `host`, another iPhone's address, within
+    `timeout` seconds: ANSWERED, CLOSED (it's there, and refuses the port) or
+    SILENT."""
+    try:
+        socket.create_connection((host, port), timeout=timeout).close()
+        return ANSWERED
+    except (ConnectionRefusedError, ConnectionResetError):
+        return CLOSED
+    except OSError:
+        return SILENT
+
+
+def service_at(host):
+    """Where another iPhone's RemotePairing service answers, over the network:
+    (host, 49152), or the port its mDNSResponder gives. NoRoute when nothing
+    answers there, NoService when the iPhone does but not the service."""
+    k = knock(host, PAIRING_PORT, 5)
+    if k == ANSWERED:
+        return host, PAIRING_PORT
+    for port in advertised_ports(at=host):
+        if port != PAIRING_PORT and knock(host, port, 5) == ANSWERED:
+            log("device: their pairing service answers on %d (mDNS)" % port)
+            return host, port
+    if k == SILENT:
+        raise NoRoute("nothing answers at %s" % host)
+    raise NoService("the pairing service doesn't answer at %s" % host)
+
+
 def endpoint(progress=lambda pct: None):
     """Where the RemotePairing service answers. Usually 49152, but iOS takes
     the first free dynamic port at boot: then mDNSResponder is asked, then
@@ -406,7 +457,7 @@ def endpoint(progress=lambda pct: None):
     e = override_endpoint()
     if e:
         return e
-    shown = [None]
+    shown, host = [None], loopback()
 
     def report(pct):
         if pct != shown[0]:
@@ -415,11 +466,11 @@ def endpoint(progress=lambda pct: None):
 
     tried, saved = [], _saved_port()
     for port in [p for p in (saved, PAIRING_PORT) if p]:
-        k = knock(LOOPBACK, port, 5)
+        k = knock(host, port, 5)
         if k == ANSWERED:
             if port == PAIRING_PORT and saved:
                 _forget_port()
-            return LOOPBACK, port
+            return host, port
         if k == SILENT:
             raise NoRoute(NO_ROUTE)
         log("device: port %d refused" % port)
@@ -429,13 +480,13 @@ def endpoint(progress=lambda pct: None):
         links = netinfo.links()
         if links.mobile_only:
             log("device: on mobile data, not Wi-Fi (%s): not searching the other ports" % links.summary())
-            raise RefusedOnMobileData(REFUSED_ON_MOBILE_DATA % (LOOPBACK, port))
+            raise RefusedOnMobileData(REFUSED_ON_MOBILE_DATA % (host, port))
         tried.append(port)
     for port in advertised_ports():
-        if port not in tried and knock(LOOPBACK, port, 5) == ANSWERED:
+        if port not in tried and knock(host, port, 5) == ANSWERED:
             log("device: the pairing service answers on %d (mDNS)" % port)
             _save_port(port)
-            return LOOPBACK, port
+            return host, port
         tried.append(port)
     log("device: %d is not the pairing service; searching the other dynamic ports" % PAIRING_PORT)
     started = time.monotonic()
@@ -447,7 +498,7 @@ def endpoint(progress=lambda pct: None):
         raise NoService(NOT_FOUND if flow.can_self_pair() else NOT_FOUND_IMPORTED)
     log("device: the pairing service answers on %d" % found)
     _save_port(found)
-    return LOOPBACK, found
+    return host, found
 
 
 def _sweep(ports, progress, window=64, rate=250, wait=2.0):
@@ -460,13 +511,13 @@ def _sweep(ports, progress, window=64, rate=250, wait=2.0):
     all. siboot 2.3.0 waited for 32 at a time, gave up after 90 s and so never
     saw most of them, then said to join Wi-Fi though both Wi-Fi and the
     loopback were on (BariStore 1.3.2 did the same: a user's log)."""
-    total, answered = len(ports), [False]
+    total, answered, host = len(ports), [False], loopback()
 
     def accepted(batch, window, rate, offset):
         silent = []
         for port in _connects(batch, window, rate, wait, silent, answered,
                               lambda n: progress(min(99, (offset + n) * 100 // max(total, 1)))):
-            if knock(LOOPBACK, port, 3) == ANSWERED:
+            if knock(host, port, 3) == ANSWERED:
                 return port, silent
         return None, silent
 
@@ -485,7 +536,7 @@ def _connects(ports, window, rate, wait, silent, answered, done):
     reached itself (its own port is the one dialled) doesn't count."""
     sel = selectors.DefaultSelector()
     pending = {}
-    left = iter(ports)
+    left, host = iter(ports), loopback()
     started, finished, more = 0, 0, True
     begun = time.monotonic()
     try:
@@ -499,7 +550,7 @@ def _connects(ports, window, rate, wait, silent, answered, done):
                 started += 1
                 s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
                 s.setblocking(False)
-                err = s.connect_ex((LOOPBACK, port))
+                err = s.connect_ex((host, port))
                 if err not in (0, errno.EINPROGRESS, errno.EAGAIN, errno.EWOULDBLOCK):
                     s.close()
                     finished += 1

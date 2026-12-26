@@ -25,6 +25,9 @@ lists them."""
 import hashlib
 import json
 import os
+import re
+import ssl
+import time
 import zipfile
 
 from . import VERSION, http, state
@@ -276,15 +279,15 @@ def at_least(version, minimum):
     return True
 
 
-def ios_problem(name, ios, minimum="", maximum="", major=False):
+def ios_problem(name, ios, minimum="", maximum="", major=False, whose="This"):
     """Why `name`, made for iOS `minimum` to `maximum` ("", or no version: no
     bound), can't run on `ios`, or None: iOS itself says so only once the app
     is signed and sent. `major`: only the first number of `ios` is sure, so
-    only that is compared."""
+    only that is compared. `whose` iPhone it is ("Their": Side by Side's)."""
     have, low, high = ([n for n in version_numbers(t or "")][:1 if major else None] for t in (ios, minimum, maximum))
     if not have:
         return None
-    here = "This iPhone runs iOS %s." % (have[0] if major else ios)
+    here = "%s iPhone runs iOS %s." % (whose, have[0] if major else ios)
     if low and not at_least(have, low):
         return "%s needs iOS %s or later. %s" % (name, minimum, here)
     if high and not at_least(high, have):
@@ -535,57 +538,143 @@ def amount(done, total):
     return "%d of %d MB" % (mb, max(total // 1000000, mb)) if total > 0 else "%d MB" % mb
 
 
+# How long a download waits for its server's answer, and then for more of the file (s).
+ANSWER, STALLED = 60, 30
+# The pauses (s) before one that broke off is asked for again, while nothing new comes: before the file has started to
+# arrive, and after.
+FIRST_PAUSES, PAUSES = (1, 3), (2, 4, 8, 15)
+IDENTITY = {"Accept-Encoding": "identity"}      # its bytes as they are, so the rest can be asked for
+
+
+class _Part:
+    """What has arrived of a download, in `dest`: `etag`, `total` the file's,
+    None and 0 when the server doesn't say."""
+
+    def __init__(self, dest):
+        self.file, self.etag, self.changed = open(dest, "wb"), None, None
+        self.start_over()
+
+    def start_over(self):
+        self.file.seek(0)
+        self.file.truncate()
+        self.digest, self.size, self.total, self.pending, self.held = hashlib.sha256(), 0, 0, [], 0
+
+    def add(self, piece):
+        self.digest.update(piece)
+        self.size += len(piece)
+        self.pending.append(piece)
+        self.held += len(piece)
+        if self.held >= 4 << 20:
+            self.flush()
+
+    def flush(self):
+        self.file.write(b"".join(self.pending))
+        self.pending, self.held = [], 0
+
+    def request(self):
+        """The headers that ask for what's missing, of the same file."""
+        if not self.size:
+            return IDENTITY
+        same = self.changed if (self.etag or "W/").startswith("W/") else self.etag     # a weak ETag can't be used here
+        return dict(IDENTITY, Range="bytes=%d-" % self.size, **({"If-Range": same} if same else {}))
+
+    def takes(self, r):
+        """Whether an answer's body goes on from here, or starts the file."""
+        etag = r.headers.get("ETag")
+        if r.status == 200:
+            self.start_over()
+            self.total, self.etag, self.changed = r.content_length() or 0, etag, r.headers.get("Last-Modified")
+            return True
+        # "bytes <first>-<last>/<size>". GitHub's storage takes no notice of If-Range: the ETag tells another file.
+        said = re.match(r"bytes (\d+)-\d+/(\d+)?", r.headers.get("Content-Range") or "")
+        return bool(said) and int(said[1]) == self.size and (not self.etag or etag in (None, self.etag))
+
+
 def fetch(url, dest, progress):
     """`url` into `dest`, written 4 MB at a time; its size and SHA-256.
     `progress` gets the bytes done and the total, 0 when the server doesn't
-    say it. What ends it early, a cancel raised by `progress` included,
-    leaves no part of a file behind."""
+    say it. A download that drops or stalls goes on from where it stopped, as
+    SideInstaller's does (ResumingDownload): the rest is asked of the storage
+    link `url` redirects to, and of `url` again once that has expired. What
+    ends it early, a cancel raised by `progress` included, leaves no part of a
+    file behind."""
+    part = None
     try:
-        r = client(20 * 60).get(url)
-    except http.HttpError as e:
-        raise CatalogError("Couldn't download from %s: %s" % (host_of(url), e))
-    if not r.ok:
-        r.read()
-        raise CatalogError("%s answered HTTP %d" % (host_of(url), r.status))
-    total = r.content_length() or 0
-    digest = hashlib.sha256()
-    received = 0
-    try:
-        # In this order: a cancel from here on finds the download to end.
-        r.stoppable()
-        progress(0, total)
-        with open(dest, "wb") as f:
-            pending = []
-            held = 0
-            while True:
-                piece = r.chunk()
-                if not piece:
-                    break
-                digest.update(piece)
-                received += len(piece)
-                pending.append(piece)
-                held += len(piece)
-                if held >= 4 << 20:
-                    f.write(b"".join(pending))
-                    pending, held = [], 0
-                progress(received, total)
-            f.write(b"".join(pending))
-        progress(received, total)       # a cancel looks like the end when the size isn't known
-    except http.HttpError as e:
-        _remove(dest)
-        raise CatalogError("The download broke off: %s" % e)
+        part = _Part(dest)
+        _fetch(url, part, progress)
+        part.flush()
     except OSError as e:
-        _remove(dest)
+        _discard(part, dest)
         raise CatalogError("Couldn't write the download: %s" % (e.strerror or e))
     except BaseException:
-        _remove(dest)
+        _discard(part, dest)
         raise
-    finally:
-        r.close()
-    if total and received != total:
-        _remove(dest)
-        raise CatalogError("The download stopped at %d of %d bytes." % (received, total))
-    return received, digest.hexdigest()
+    part.file.close()
+    return part.size, part.digest.hexdigest()
+
+
+def _discard(part, dest):
+    if part is not None:
+        part.file.close()
+    _remove(dest)
+
+
+def _fetch(url, part, progress):
+    begun, tries, storage = False, 0, None
+    while True:
+        before, link, r = part.size, storage or url, None
+        try:
+            r = client(STALLED if begun else ANSWER).get(link, headers=part.request())
+            if r.status == 416 and part.total and part.size == part.total:
+                return
+            if r.status in (200, 206):
+                if part.takes(r):
+                    begun, storage = True, r.url
+                    # In this order: a cancel from here on finds the download to end.
+                    r.stoppable()
+                    r.patience(STALLED)
+                    progress(part.size, part.total)
+                    for piece in iter(r.chunk, b""):
+                        part.add(piece)
+                        progress(part.size, part.total)
+                    progress(part.size, part.total)     # a cancel looks like the end when the size isn't known
+                    if part.size >= part.total:
+                        return
+                    why = "The download stopped at %d of %d bytes." % (part.size, part.total)
+                else:
+                    part.start_over()
+                    storage, why = None, "%s sent another part, or another file, than the one asked for." % host_of(link)
+            else:
+                refusal = CatalogError("%s answered HTTP %d" % (host_of(link), r.status))
+                later = r.headers.get("Retry-After")
+                r.read()
+                if link == storage and not later:
+                    storage = None      # expired, most likely: `url` leads to a new one, or gives the answer
+                    continue
+                if later or r.status not in range(500, 600):
+                    raise refusal
+                why = str(refusal)
+        except http.HttpError as e:
+            progress(part.size, part.total)     # a cancel hangs up on it
+            broke = CatalogError(("The download broke off: %s" % e) if begun else
+                                 "Couldn't download from %s: %s" % (host_of(link), e))
+            # Waiting longer where nothing answers, or for a certificate that isn't trusted, only takes longer.
+            if e.__cause__ is None or isinstance(e.__cause__, ssl.SSLCertVerificationError) or (e.timeout and not begun):
+                raise broke
+            why = str(broke)
+        finally:
+            if r is not None:
+                r.close()
+        tries = 0 if part.size > before else tries + 1
+        pauses = PAUSES if begun else FIRST_PAUSES
+        if tries > len(pauses):
+            raise CatalogError(why)
+        pause = pauses[tries - 1] if tries else 1
+        log("catalog: %s Asking for %s in %d s" % (why, "the rest" if part.size else "it again", pause))
+        until = time.monotonic() + pause
+        while time.monotonic() < until:
+            time.sleep(min(0.2, pause))
+            progress(part.size, part.total)
 
 
 def hash_file(path):

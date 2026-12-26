@@ -10,6 +10,7 @@ store."""
 import json
 import os
 import time
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
 from . import VERSION, catalog, http, state
@@ -25,6 +26,25 @@ SUGGESTED = [
     ("https://apps.altstore.io", "AltStore"),
     ("https://github.com/LiveContainer/LiveContainer/releases/download/1.0/apps_ss_lc.json", "LiveContainer + SideStore"),
 ]
+
+
+# Apps whose links bring a source: altstore://source?url=…
+APP_LINKS = ("altstore", "sidestore", "feather")
+
+
+def link_of(text):
+    """The address of a source as it's pasted: its https:// link, or the link
+    a website has for adding it to an app (SideInstaller). None for anything
+    else."""
+    text = text.strip()
+    try:
+        link = urllib.parse.urlsplit(text)
+        if link.scheme.lower() in APP_LINKS:
+            text = next((v for k, v in urllib.parse.parse_qsl(link.query) if k.lower() == "url"), "")
+            link = urllib.parse.urlsplit(text)
+    except ValueError:
+        return None
+    return text.rstrip("/") if link.scheme.lower() in ("https", "http") and link.netloc else None
 
 
 def client():
@@ -143,7 +163,9 @@ def parse_source(doc, source):
         if not isinstance(a, dict):
             continue
         bundle_id = _text(a, "bundleIdentifier")
-        if not bundle_id:
+        # AltStore's source lists apps for its creators' patrons, whose
+        # downloads are patreon.com links that need their sign-in.
+        if not bundle_id or a.get("patreon") is not None:
             continue
         tracks = []
         for t in a.get("releaseChannels") or [] if isinstance(a.get("releaseChannels"), list) else []:
@@ -218,8 +240,18 @@ def shown(apps, ios, major):
 
 
 def history(app, ios, major):
-    """The versions of an app that `shown` leaves out."""
-    return [_shown(app, v, ios, major) for v in _split(app, ios, major)[1]]
+    """What an app's page shows beyond `shown`: the versions it leaves out,
+    and what each version, offered or not, says is new, by its link."""
+    return {"versions": [_shown(app, v, ios, major) for v in _split(app, ios, major)[1]],
+            "notes": {v["url"]: v["notes"].strip() for v in app["versions"] if (v.get("notes") or "").strip()}}
+
+
+def is_from(bundle_id, original):
+    """Whether an installed app is the one a source lists as `original`: with
+    that bundle ID, or signed for a team, whose ID then follows it."""
+    team = bundle_id[len(original) + 1:]
+    return bundle_id == original or (bundle_id.startswith(original + ".") and len(team) == 10 and
+                                     all(c.isdigit() or "A" <= c <= "Z" for c in team))
 
 
 def refresh():
