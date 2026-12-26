@@ -251,6 +251,7 @@
 "Couldn't give Madeira the sign-in (%#). Refresh it from My apps.": "Không đưa được phiên đăng nhập cho Madeira (%#). Hãy gia hạn từ Ứng dụng của tôi.",
 "Couldn't give SideInstaller the certificate (%#).": "Không đưa được chứng chỉ cho SideInstaller (%#).",
 "Couldn't give SideStore the certificate (%#). It signs itself at its first sign-in.": "Không đưa được chứng chỉ cho SideStore (%#). SideStore tự ký ở lần đăng nhập đầu tiên.",
+"Couldn't get the SideInstaller beta (%#). Try again in a few minutes.": "Không tải được bản beta của SideInstaller (%#). Hãy thử lại sau vài phút.",
 "Couldn't load the release notes. Check your connection and try again.": "Không thể tải ghi chú phát hành. Hãy kiểm tra kết nối và thử lại.",
 "Couldn't make siboot's downloads folder: %@": "Không tạo được thư mục tải về của siboot: %@",
 "Couldn't reach AltStore's source (%#).": "Không kết nối được với nguồn của AltStore (%#).",

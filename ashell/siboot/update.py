@@ -13,16 +13,19 @@ import os
 import re
 import zipfile
 
-from . import BRANCH, REPOSITORY, VERSION, catalog, http, state
+from . import BETA, BRANCH, REPOSITORY, VERSION, catalog, http, state
 from .log import line as log
 
 
 def bases():
     """Where install.sh and the build are published: raw.githubusercontent.com
     first, and jsDelivr where it's blocked, as install.sh tries them
-    ($SIBOOT_BASE, as install.sh's, for a test server)."""
+    ($SIBOOT_BASE, as install.sh's, for a test server). A beta's are on its
+    own site only."""
     if os.environ.get("SIBOOT_BASE"):
         return os.environ["SIBOOT_BASE"].split()
+    if BETA:
+        return [BETA]
     return ["https://raw.githubusercontent.com/%s/%s" % (REPOSITORY, BRANCH)] + [
         "https://%s.jsdelivr.net/gh/%s@%s" % (host, REPOSITORY, BRANCH) for host in ("cdn", "fastly", "gcore")]
 

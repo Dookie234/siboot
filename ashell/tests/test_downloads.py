@@ -6,6 +6,7 @@ the developer disk image's (SideInstaller 2.7.0's fixes).
     python3 -I tests/test_downloads.py"""
 
 import hashlib
+import json
 import os
 import plistlib
 import re
@@ -319,6 +320,68 @@ class Downloads(Local):
 
 IDENTITY = {"Info": {"Variant": "Research Developer Disk Image Cryptex"}, "Manifest": {
     key: {"Info": {"Path": "%d.bin" % i}} for i, key in enumerate(jit.PAYLOADS)}}
+
+
+class Beta(Local):
+    """The SideInstaller a beta of siboot installs: the one on its own site."""
+
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.object(catalog, "BETA", self.server.url)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def publish(self, build, data, **changed):
+        about = dict({"version": "2.7.2", "build": build, "sha256": hashlib.sha256(data).hexdigest(), "date": "2026-12-26"},
+                     **changed)
+        self.server.files["/sideinstaller.json"] = json.dumps(about).encode(), "sized"
+        self.server.files["/SideInstaller.ipa"] = data, "sized"
+
+    def get(self, build=catalog.SIDEINSTALLER):
+        siboot = app_mod.App()
+        siboot.mobile.require_internet = lambda what: None
+        return siboot.get_build(build, {"channel": catalog.STABLE, "version": None}, "27.2")
+
+    def test_the_beta_is_installed_not_the_release(self):
+        first, second = ipa(), ipa() + b"\0"
+        self.publish("20261226.3", first)
+        # What an earlier siboot left: the public release.
+        with open(os.path.join(self.dir, "SideInstaller.ipa"), "wb") as f:
+            f.write(first)
+        catalog.keep_info(f.name, {"build": catalog.SIDEINSTALLER, "channel": catalog.STABLE, "version": "2.7.1",
+                                   "key": "v2.7.1", "size": len(first), "sha256": ""})
+        path, release = self.get()
+        self.assertEqual((os.path.basename(path), release.version), ("SideInstaller-beta.ipa", "2.7.2 beta (20261226.3)"))
+        self.get()
+        self.assertEqual(self.server.asked.count(("GET", "/SideInstaller.ipa")), 1, "kept: not downloaded again")
+        self.publish("20261226.4", second)
+        path, release = self.get()
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), second, "a newer beta takes its place")
+        self.assertEqual(catalog.kept(path)["version"], "2.7.2 beta (20261226.4)")
+        # A release picked under Advanced is kept as one, and the other apps are theirs as ever.
+        self.assertEqual(os.path.basename(catalog.kept_path(catalog.SIDEINSTALLER, catalog.STABLE, "2.7.1")),
+                         "SideInstaller (2.7.1).ipa")
+        self.assertEqual(os.path.basename(catalog.kept_path(catalog.SIDESTORE, catalog.STABLE)), "SideStore.ipa")
+        with mock.patch.object(catalog, "redirect_of", lambda url: "https://github.com/x/y/releases/download/0.6.2/SideStore.ipa"):
+            self.assertEqual(catalog.latest(catalog.SIDESTORE, catalog.STABLE, "27.2").version, "0.6.2")
+
+    def test_without_the_site_no_release_is_installed_instead(self):
+        with open(os.path.join(self.dir, "SideInstaller.ipa"), "wb") as f:
+            f.write(ipa())
+        catalog.keep_info(f.name, {"build": catalog.SIDEINSTALLER, "channel": catalog.STABLE, "version": "2.7.1",
+                                   "key": "v2.7.1", "size": len(ipa()), "sha256": ""})
+        with self.assertRaises(app_mod.Failure) as e:
+            self.get()
+        self.assertEqual(str(e.exception), "Couldn't get the SideInstaller beta (HTTP 404). Try again in a few minutes.")
+        for wrong in ({"sha256": "no"}, {"sha256": None}):
+            self.publish("1", ipa(), **wrong)
+            self.assertRaises(catalog.CatalogError, catalog.latest, catalog.SIDEINSTALLER, catalog.STABLE, "27.2")
+        self.publish("1", ipa(), sha256="0" * 64)
+        with self.assertRaises(catalog.CatalogError) as e:
+            self.get()
+        self.assertIn("isn't the file expected", str(e.exception))
+        self.assertEqual(self.files(), ["SideInstaller.ipa", "SideInstaller.json"])
 
 
 class DiskImage(Local):

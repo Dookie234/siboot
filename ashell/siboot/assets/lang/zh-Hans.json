@@ -251,6 +251,7 @@
 "Couldn't give Madeira the sign-in (%#). Refresh it from My apps.": "无法向 Madeira 提供登录信息（%#）。请从“我的应用”续签。",
 "Couldn't give SideInstaller the certificate (%#).": "无法向 SideInstaller 提供证书（%#）。",
 "Couldn't give SideStore the certificate (%#). It signs itself at its first sign-in.": "无法向 SideStore 提供证书（%#）。它会在首次登录时为自己签名。",
+"Couldn't get the SideInstaller beta (%#). Try again in a few minutes.": "无法获取 SideInstaller 测试版（%#）。请几分钟后重试。",
 "Couldn't load the release notes. Check your connection and try again.": "无法加载版本说明。请检查网络连接后重试。",
 "Couldn't make siboot's downloads folder: %@": "无法创建 siboot 的下载文件夹：%@",
 "Couldn't reach AltStore's source (%#).": "无法连接 AltStore 的源（%#）。",

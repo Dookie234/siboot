@@ -171,6 +171,51 @@ class InstallLine(unittest.TestCase):
         self.assertEqual(branch, siboot.BRANCH)
         self.assertEqual(branch == "main", "-" not in siboot.VERSION, (branch, siboot.VERSION))
 
+    def test_a_beta_comes_from_its_own_site(self):
+        """`build.py --beta`: the short install line, the command and `siboot
+        update` all go by the beta's site, with no SIBOOT_BASE."""
+        site, folder = Site(), tempfile.mkdtemp(prefix="siboot-beta-")
+        self.addCleanup(site.close)
+
+        def publish(version):
+            sha, _, _ = build.beta(site.url + "/", version, folder)
+            for name in ("install.sh", "ashell/install.sh", "ashell/bin/siboot.zip", "ashell/CHANGELOG.md"):
+                with open(os.path.join(folder, name), "rb") as f:
+                    site.files["/" + name] = f.read()
+            return sha
+
+        def siboot_says(*args):
+            r = subprocess.run([sys.executable, os.path.join(docs, "bin", "siboot"), *args], capture_output=True, text=True,
+                               env=env)
+            return r.stdout + r.stderr
+
+        with open(build.INSTALL, "rb") as f:
+            before = f.read()
+        publish("2.6.0-beta.1")
+        home = tempfile.mkdtemp(prefix="siboot-home-")
+        docs = os.path.join(home, "Documents")
+        os.makedirs(docs)
+        env = self.env(home, "")
+        del env["SIBOOT_BASE"]
+        script = site.files["/install.sh"]
+        self.assertNotIn(b"githubusercontent.com/FrizzleM", b"\n".join(
+            l for l in script.splitlines() if not l.startswith(b"#")))
+        out = subprocess.run(["/bin/dash"], input=script, capture_output=True, timeout=60,
+                             env=dict(env, TERM_PROGRAM="Apple_Terminal")).stdout.decode()
+        self.assertIn("curl -fsSL %s/install.sh | sh" % site.url, out)
+        out = subprocess.run(["/bin/dash"], input=script, capture_output=True, timeout=60,
+                             env=dict(env, SIBOOT_NO_START="1")).stdout.decode()
+        self.assertIn("siboot 2.6.0-beta.1 is installed.", out)
+        self.assertIn("siboot 2.6.0-beta.1 is the newest.", siboot_says("update"))
+        sha = publish("2.6.0-beta.2")
+        self.assertIn("Updated to 2.6.0-beta.2.", siboot_says("update"))
+        self.assertEqual(siboot_says("--version").strip(), "siboot 2.6.0-beta.2")
+        os.remove(os.path.join(docs, ".siboot", "app", "siboot-%s.zip" % sha[:16]))
+        self.assertIn("curl -fsSL %s/install.sh | sh" % site.url, siboot_says())
+        with open(build.INSTALL, "rb") as f:
+            self.assertEqual(f.read(), before, "siboot's own install.sh stays as it is")
+        self.assertEqual(siboot.BETA, "", "no other build is a beta")
+
     def test_only_what_a_shell_runs(self):
         """No heredoc (cat, an a-Shell command, read the terminal instead and
         the line hung on an iPhone), no command substitution, no exit or cd."""

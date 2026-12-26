@@ -758,6 +758,18 @@ push, purge them on jsDelivr
 `…/ashell/bin/siboot.zip`). A copy that doesn't match install.sh's SHA-256 is
 passed over for the next host.
 
+A beta for the people sent its link comes from a site of its own, so nothing
+is pushed for it:
+
+```sh
+python3 ashell/build.py --beta https://beta.example.com 2.6.0-beta.1 out
+```
+
+`out` is what the site serves: `install.sh`, which its install line names, and
+what `siboot update` reads. That siboot installs the SideInstaller beta there
+instead of the release: `SideInstaller.ipa`, by its `version`, `build` and
+`sha256` in `sideinstaller.json`. Each beta takes the next number.
+
 ## Tests
 
 ```sh

@@ -251,6 +251,7 @@
 "Couldn't give Madeira the sign-in (%#). Refresh it from My apps.": "Madeira에 로그인 정보를 전달할 수 없습니다(%#). 내 앱에서 갱신하세요.",
 "Couldn't give SideInstaller the certificate (%#).": "SideInstaller에 인증서를 전달할 수 없습니다(%#).",
 "Couldn't give SideStore the certificate (%#). It signs itself at its first sign-in.": "SideStore에 인증서를 전달할 수 없습니다(%#). SideStore는 처음 로그인할 때 스스로 서명합니다.",
+"Couldn't get the SideInstaller beta (%#). Try again in a few minutes.": "SideInstaller 베타를 가져올 수 없습니다(%#). 몇 분 뒤에 다시 시도하세요.",
 "Couldn't load the release notes. Check your connection and try again.": "릴리스 노트를 불러올 수 없습니다. 연결을 확인하고 다시 시도하세요.",
 "Couldn't make siboot's downloads folder: %@": "siboot의 다운로드 폴더를 만들 수 없습니다: %@",
 "Couldn't reach AltStore's source (%#).": "AltStore의 소스에 연결할 수 없습니다(%#).",

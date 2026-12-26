@@ -16,6 +16,8 @@ SideInstaller gets it, and an IPA of the user's (Custom).
 * AltStore: AltStore Classic from its own source (apps.altstore.io), the
   newest version from 2.3 on that runs on this iPhone's iOS, checked against
   the SHA-256 the source lists.
+* A beta of siboot installs the SideInstaller beta on its own site (BETA)
+  instead of the release, and never the release in its place.
 
 Every download is kept in ~/Documents/.siboot/downloads with what it is in a
 JSON beside it: a later run asks only where the newest build is, and
@@ -30,7 +32,7 @@ import ssl
 import time
 import zipfile
 
-from . import VERSION, http, state
+from . import BETA, VERSION, http, state
 from .log import line as log
 
 
@@ -82,6 +84,9 @@ MADEIRA_FIRST_STABLE = (0, 2, 0)
 # with a Remote AltServer, which refreshes apps without a computer.
 ALTSTORE_SOURCE = "https://apps.altstore.io"
 ALTSTORE_OLDEST = (2, 3, 0)
+
+
+NO_BETA = "Couldn't get the SideInstaller beta (%s). Try again in a few minutes."
 
 
 def from_key(key):
@@ -152,7 +157,8 @@ def downloads_dir():
 def kept_path(build, channel, picked=None):
     """Where `build` on `channel` is kept; `picked` names a version picked
     under Advanced (kept apart from the newest)."""
-    suffix = "-nightly" if channel == NIGHTLY else ""
+    beta = BETA and build == SIDEINSTALLER and not picked
+    suffix = "-nightly" if channel == NIGHTLY else "-beta" if beta else ""
     if picked:
         name = "%s%s (%s).ipa" % (STEMS[build], suffix, picked.replace("/", "-").replace(" ", "-"))
     else:
@@ -349,6 +355,8 @@ def latest(build, channel, ios):
             MADEIRA_REPO, tag, version), tag)
     if build == CUSTOM:
         raise CatalogError("A custom IPA isn't downloaded.")
+    if BETA and build == SIDEINSTALLER:
+        return beta_release()
     repo, asset = REPOS[build], ASSETS[build]
     if channel == STABLE:
         url = "https://github.com/%s/releases/latest/download/%s" % (repo, asset)
@@ -368,6 +376,26 @@ def latest(build, channel, ios):
             raise CatalogError("no release tag in %s" % location)
         return Release(tag.lstrip("v"), location, tag)
     return Release("nightly", location, upload_id(location))
+
+
+def beta_release():
+    """The SideInstaller beta on siboot's beta site, as sideinstaller.json
+    there describes it."""
+    try:
+        r = client(20).get(BETA + "/sideinstaller.json")
+        if not r.ok:
+            r.read()
+            raise CatalogError("HTTP %d" % r.status)
+        about = r.json()
+        version, build, sha256 = (about[k] for k in ("version", "build", "sha256"))
+        if not re.fullmatch("[0-9a-f]{64}", sha256):
+            raise ValueError
+    except (http.HttpError, CatalogError) as e:
+        raise CatalogError(NO_BETA % e)
+    except (KeyError, TypeError, ValueError):
+        raise CatalogError(NO_BETA % host_of(BETA))
+    return Release("%s beta (%s)" % (version, build), BETA + "/SideInstaller.ipa", sha256, sha256,
+                   date=str(about.get("date") or ""))
 
 
 def versions(build, channel, ios):

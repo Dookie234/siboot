@@ -1615,6 +1615,8 @@ class App:
                 if k:
                     log("install: %s; installing the kept %s %s" % (e, catalog.NAMES[build], k.get("version")))
                     return kept, None
+                if catalog.BETA and build == catalog.SIDEINSTALLER:
+                    raise Failure(str(e))
                 raise Failure("%s Where GitHub is blocked: %s" % (e, blocked or (
                     # Its own connection takes no VPN, or the install waits for the user's: that one stays on.
                     "connect the VPN that reaches GitHub, and tap Install again."

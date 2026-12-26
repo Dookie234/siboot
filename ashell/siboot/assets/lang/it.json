@@ -251,6 +251,7 @@
 "Couldn't give Madeira the sign-in (%#). Refresh it from My apps.": "Impossibile dare l'accesso a Madeira (%#). Rinnovala da Le mie app.",
 "Couldn't give SideInstaller the certificate (%#).": "Impossibile dare il certificato a SideInstaller (%#).",
 "Couldn't give SideStore the certificate (%#). It signs itself at its first sign-in.": "Impossibile dare il certificato a SideStore (%#). Si firma da sola al primo accesso.",
+"Couldn't get the SideInstaller beta (%#). Try again in a few minutes.": "Impossibile ottenere la beta di SideInstaller (%#). Riprova tra qualche minuto.",
 "Couldn't load the release notes. Check your connection and try again.": "Impossibile caricare le note di rilascio. Controlla la connessione e riprova.",
 "Couldn't make siboot's downloads folder: %@": "Impossibile creare la cartella dei download di siboot: %@",
 "Couldn't reach AltStore's source (%#).": "Impossibile raggiungere la sorgente di AltStore (%#).",

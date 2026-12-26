@@ -11,3 +11,8 @@ VERSION = "2.6.0-wip"
 # the works has its own, here and in install.sh; a release is on main.
 REPOSITORY = "FrizzleM/siboot"
 BRANCH = "wip-2.6.0"
+
+# The site a beta build is out on, which `build.py --beta` writes here: siboot
+# updates from it, and the SideInstaller it installs is the beta there. Empty
+# in every other build.
+BETA = ""

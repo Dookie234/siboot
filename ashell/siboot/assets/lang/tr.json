@@ -251,6 +251,7 @@
 "Couldn't give Madeira the sign-in (%#). Refresh it from My apps.": "Oturum Madeira'ya verilemedi (%#). Uygulamalarım'dan yenile.",
 "Couldn't give SideInstaller the certificate (%#).": "Sertifika SideInstaller'a verilemedi (%#).",
 "Couldn't give SideStore the certificate (%#). It signs itself at its first sign-in.": "Sertifika SideStore'a verilemedi (%#). SideStore ilk oturum açılışında kendini imzalar.",
+"Couldn't get the SideInstaller beta (%#). Try again in a few minutes.": "SideInstaller betası alınamadı (%#). Birkaç dakika sonra yeniden dene.",
 "Couldn't load the release notes. Check your connection and try again.": "Sürüm notları yüklenemedi. Bağlantını kontrol edip tekrar dene.",
 "Couldn't make siboot's downloads folder: %@": "siboot'un indirilenler klasörü oluşturulamadı: %@",
 "Couldn't reach AltStore's source (%#).": "AltStore'un kaynağına ulaşılamadı (%#).",
