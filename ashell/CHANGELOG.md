@@ -2,7 +2,7 @@
 
 About › Release notes shows them, newest first.
 
-## 2.6.0 (work in progress)
+## 2.6.0 (December 2026)
 
 - **Customize an app before it's signed**: its name, icon, version and identifier, files shared in the Files app, older
   iOS versions allowed, extensions left out, and tweaks (`.dylib`, `.deb` or a zipped `.framework`) put into it. What

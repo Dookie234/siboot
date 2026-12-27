@@ -4,13 +4,13 @@ IPA onto the iPhone it runs on, signed with your Apple Account, with no
 computer, and has SideInstaller's tools. Python 3 as a-Shell has it, on
 BariStore's a-Shell engine (MIT; THIRD_PARTY_NOTICES.md)."""
 
-VERSION = "2.6.0-wip"
+VERSION = "2.6.0"
 
 # Where siboot is published: install.sh and `siboot update` read
 # ashell/install.sh and ashell/bin/siboot.zip from this branch. A version in
 # the works has its own, here and in install.sh; a release is on main.
 REPOSITORY = "FrizzleM/siboot"
-BRANCH = "wip-2.6.0"
+BRANCH = "main"
 
 # The site a beta build is out on, which `build.py --beta` writes here: siboot
 # updates from it, and the SideInstaller it installs is the beta there. Empty

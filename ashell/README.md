@@ -808,11 +808,10 @@ cd ashell && python3 -c "import sys; sys.path.insert(0, '.'); from siboot import
 
 ## What's been tested
 
-- **2.6.0** (work in progress, December 2026, on the branch `wip-2.6.0`: the
-  [install line](#running-it) with `wip-2.6.0` in place of `main`).
+- **2.6.0** (December 2026), what SideInstaller had and siboot didn't.
   - siboot's page [full screen](#the-app), as BariStore shows its store, in
     [ten languages](#languages) and with [sounds](#sounds).
-  - What SideInstaller had and siboot didn't: [Customize](#customize),
+  - [Customize](#customize),
     [your own certificate](#signing-with-your-own-certificate),
     [several Apple IDs](#several-apple-ids), [Location](#location),
     [Side by Side](#side-by-side), [Report a problem](#report-a-problem), what's
@@ -846,7 +845,7 @@ cd ashell && python3 -c "import sys; sys.path.insert(0, '.'); from siboot import
   were run by a Mac's own dyld, the packages' zstd reader checked against the real
   zstd, the sounds against SideInstaller's, sample for sample, and the map, its
   search and the routes with a few requests to their servers. On a Mac with Python
-  3.15 and `cryptography` 3.4.8: 643 tests pass, none skipped (on 3.12, all but the
+  3.15 and `cryptography` 3.4.8: 646 tests pass, none skipped (on 3.12, all but the
   few that need 3.13). Not yet run on an iPhone: a tweaked app, a location, an
   install on someone else's iPhone (nor has SideInstaller's Side by Side been) and
   whether iOS keeps a-Shell running through an install are the first things to try
