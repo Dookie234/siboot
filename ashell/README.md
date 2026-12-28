@@ -623,15 +623,31 @@ Since 25 December 2026 Apple answers a sign-in that doesn't say which app it
 comes from with error -20970, "Your account information was entered
 incorrectly", without looking at the account. siboot says it's siboot.
 
-Since about 20 December 2026 Apple refuses many new identities before it looks
-at the account (error -29004, "possible environment mismatch"), eleven in twelve
-on 25 December, and never takes one it has refused. siboot then makes another
-and tries again, up to 20 on each of two servers. That takes about 40 seconds on
-average, two and a half minutes at most, and the one Apple takes is kept for the
+Since about 20 December 2026 Apple refuses most new identities made without a
+serial number before it looks at the account (error -29004, "possible
+environment mismatch"), and never takes one it has refused. So siboot makes them
+with one, `C02000000000`, as iLoader and SideInstaller 2.7.3 do and SideStore's
+users do by hand: on 28 December Apple took 55 of 55 made with it, and 6 of 116
+made without. It's no real Mac's (the fourth character of such a number is
+always a letter). An identity signs in with the number it was made with. One
+from siboot 2.6.0 or older has none and goes on without, so whoever is signed in
+stays signed in.
+
+Every sideloader sends the same number, so Apple may stop taking it. After two
+refusals siboot makes the next ones without, up to 20 on each of two servers,
+which takes two and a half minutes at most. The one Apple takes is kept for the
 next sign-ins. Apple asks for a verification code again after that, as for any
 new Mac. The identity your saved sign-in belongs to stays until another has
 signed in. If all are refused, siboot says that it isn't about your Apple
 Account, and what to try.
+
+SideStore's own sign-in can stop at -29004 too. A new one that siboot installs
+gets the serial number with its other settings: that of siboot's identity where
+it's handed that, else the one above. One you've opened before is left alone,
+since it may be signed in with an identity made without. If its sign-in stops
+there, open SideStore's Settings › User Customizations, enter `C02000000000` as
+the serial number under Client Configuration and tap Save Overrides, then use
+Reset adi.pb with "Keep header customizations" on, and sign in.
 
 Settings › Anisette server › **Client config** has what siboot tells Apple
 about the device it signs in from, as SideStore's anisette client configuration
@@ -808,6 +824,12 @@ cd ashell && python3 -c "import sys; sys.path.insert(0, '.'); from siboot import
 
 ## What's been tested
 
+- **2.6.1** (December 2026): [sign-in](#signing-in-to-apple) gets past error
+  -29004 with a serial number, as SideInstaller 2.7.3 does. Run from a Mac with
+  made-up addresses, through five anisette servers: 25 of 25 sign-ins got to
+  Apple's answer about the address, 24 with their first identity, in 4 to 8
+  seconds. A real account, an iPhone, and SideStore's sign-in after an install
+  are still to be tried.
 - **2.6.0** (December 2026), what SideInstaller had and siboot didn't.
   - siboot's page [full screen](#the-app), as BariStore shows its store, in
     [ten languages](#languages) and with [sounds](#sounds).

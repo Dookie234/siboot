@@ -444,11 +444,44 @@ class Handoff(unittest.TestCase):
         self.assertNotIn("password", j)
         prefs = {"menuAnisetteURL": "https://ani.sidestore.io",
                  "customAnisetteClientInfo": "<MacBookPro18,3> <macOS;26.6;25F84>"}
-        self.assertEqual(len(handoff.sidestore_anisette(prefs)), 4)
+        self.assertEqual(len(handoff.sidestore_anisette(prefs)), 5)
         self.assertEqual(prefs["menuAnisetteURL"], handoff.SIDESTORE_SERVER)
         self.assertEqual(handoff.sidestore_anisette(prefs), [], "a second pass changes nothing")
         self.assertTrue(handoff.keeps_client_info("<MacBookPro16,1> <Mac OS X;10.15.7;19H2>"))
         self.assertFalse(handoff.keeps_client_info("<MacBookPro13,3> <Mac OS X;10.12.6;16G29>"))
+
+    def test_sidestore_signs_in_with_the_serial_number_its_identity_was_made_with(self):
+        key = "customAnisetteSerialNumber"
+
+        def after(saved=None, opened=False, made_with=None, asks=False):
+            """What SideStore has saved after a hand-over. `made_with`: that of
+            siboot's identity, None with no sign-in to hand over; `asks`: a
+            build that isn't given it (`PROMPTING_IMPORTER`)."""
+            prefs = dict({key: saved} if saved is not None else {}, **({"firstLaunch": True} if opened else {}))
+            bid, given = "com.SideStore.SideStore.S", None
+            self.containers.clear()
+            files = self.containers.setdefault((bid, False), {})
+            files["/Library/Preferences/%s.plist" % bid] = plistlib.dumps(prefs)
+            if made_with is not None:
+                given = sign_in()
+                given.anisette_serial = made_with
+            signed = handoff.Signed({})
+            signed.executable_contains = lambda needle: asks
+            handoff.hand_over(None, catalog.SIDESTORE, bid, record(), signed, given)
+            self.assertEqual("/Documents/Account.sideconf" in files, given is not None and not asks)
+            return plistlib.loads(files["/Library/Preferences/%s.plist" % bid]).get(key)
+
+        for opened in (False, True):
+            self.assertEqual(after(opened=opened, made_with="MADE"), "MADE")
+            self.assertIsNone(after(opened=opened, made_with=""), "one from 2.6.0 or older has none")
+        # With no identity from siboot a new SideStore makes its own; one opened before may be signed in already.
+        for made_with, asks in ((None, False), ("MADE", True), ("", True)):
+            self.assertEqual(after(made_with=made_with, asks=asks), handoff.anisette.SERIAL)
+            self.assertEqual(after(saved="", made_with=made_with, asks=asks), handoff.anisette.SERIAL)
+            self.assertIsNone(after(opened=True, made_with=made_with, asks=asks))
+        # One saved in SideStore stays.
+        for made_with in (None, "", "MADE"):
+            self.assertEqual(after(saved="THEIRS", made_with=made_with), "THEIRS")
 
     def test_madeira_gets_only_https_servers(self):
         d = handoff.madeira_signing(sign_in())

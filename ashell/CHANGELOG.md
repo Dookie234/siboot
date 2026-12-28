@@ -2,6 +2,12 @@
 
 About › Release notes shows them, newest first.
 
+## 2.6.1 (December 2026)
+
+- **Sign-in gets past Apple's error -29004 in seconds.** Apple turns down most new anisette identities made without a
+  serial number, so siboot now makes them with one, as SideInstaller 2.7.3 does. If you're signed in, you stay signed in.
+- A new SideStore that siboot installs gets the same serial number, so its own sign-in shouldn't stop there either.
+
 ## 2.6.0 (December 2026)
 
 - **Customize an app before it's signed**: its name, icon, version and identifier, files shared in the Files app, older

@@ -1317,7 +1317,7 @@ class App:
         gs, account = apple
         with gs.anisette_lock:
             a = gs.anisette
-            identifier, adi_pb, server = a.keychain_id, a.adi_pb, a.server
+            identifier, adi_pb, server, serial = a.keychain_id, a.adi_pb, a.server, a.serial
         if not adi_pb:
             return None
         servers = anisette.same_kind(server)
@@ -1327,7 +1327,8 @@ class App:
             log("handoff: no .p12 for the sign-in: %s" % e)
             return None
         return handoff.SignIn(account.email, account.adsid, team.id, account.xcode_token,
-                              account.xcode_expiry_ms // 1000, data, cert.machine_id, identifier, adi_pb, servers)
+                              account.xcode_expiry_ms // 1000, data, cert.machine_id, identifier, adi_pb, servers,
+                              serial)
 
     def context(self, apple, team):
         with self.lock:
