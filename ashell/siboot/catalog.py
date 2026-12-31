@@ -13,7 +13,7 @@ SideInstaller gets it, and an IPA of the user's (Custom).
   SideInstaller hands its sign-in to) are its stable channel; its nightly is
   the newest CI build of `main`, fetched through nightly.link and taken only
   when it is the zip GitHub recorded the SHA-256 of.
-* AltStore: AltStore Classic from its own source (apps.altstore.io), the
+* AltStore: AltStore Classic with WireGuard support, from this fork's altstore.json, the
   newest version from 2.3 on that runs on this iPhone's iOS, checked against
   the SHA-256 the source lists.
 * A beta of siboot installs the SideInstaller beta on its own site (BETA)
@@ -82,7 +82,8 @@ MADEIRA_FIRST_STABLE = (0, 2, 0)
 
 # AltStore Classic's source, and the oldest version offered: 2.3 is the first
 # with a Remote AltServer, which refreshes apps without a computer.
-ALTSTORE_SOURCE = "https://apps.altstore.io"
+# This fork's own list: AltStore with WireGuard support (Dookie234/AltStore).
+ALTSTORE_SOURCE = "https://raw.githubusercontent.com/Dookie234/siboot/main/altstore.json"
 ALTSTORE_OLDEST = (2, 3, 0)
 
 

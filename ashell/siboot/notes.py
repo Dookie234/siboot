@@ -7,7 +7,7 @@ import re
 
 from . import http
 
-PAGE = "https://github.com/FrizzleM/siboot/blob/main/ashell/CHANGELOG.md"
+PAGE = "https://github.com/Dookie234/siboot/blob/main/ashell/CHANGELOG.md"
 
 INLINE = re.compile(r"\*\*(?P<strong>.+?)\*\*|`(?P<code>[^`]+)`|\[(?P<text>[^\]]+)\]\((?P<to>https?://[^)\s]+)\)"
                     r"|(?P<url>https?://[^\s<>()]+[^\s<>().,;:!?])")

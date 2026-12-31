@@ -69,7 +69,7 @@ class Issues(Case):
         self.patch(report, "recent", lambda: ["12:00:00.000Z line %d of the log, about this long" % i for i in range(n)])
 
     def fields(self, link):
-        self.assertTrue(link.startswith("https://github.com/FrizzleM/siboot/issues/new?"))
+        self.assertTrue(link.startswith("https://github.com/Dookie234/siboot/issues/new?"))
         self.assertLessEqual(report._signed_in_length(link), report.LONGEST_LINK)
         return {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(link).query).items()}
 

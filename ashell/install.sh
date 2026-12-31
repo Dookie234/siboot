@@ -1,6 +1,7 @@
 #!/bin/sh
+# An unofficial fork of FrizzleM/siboot whose AltStore works with WireGuard.
 # siboot for a-Shell or a-Shell mini (App Store). Paste into either and press Return:
-#   curl -fsSL https://raw.githubusercontent.com/FrizzleM/siboot/main/ashell/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Dookie234/siboot/main/ashell/install.sh | sh
 # It installs siboot and opens it. BRANCH below is where it downloads from.
 #
 # Puts siboot (ashell/bin/siboot.zip, checked against SHA256 below) in
@@ -21,11 +22,11 @@
 # a-Shell and a-Shell mini name themselves in TERM_PROGRAM, as siboot reads it
 # (siboot/ashell.py). Pasted anywhere else (Open Minis, a computer), the line
 # installs nothing and says where siboot runs (as BariStore 1.3.0's does).
-SHA256=f97ad844127ab6dd308da7a3e2c1f8ca1e9d96fb9d55478a63b3ab32e53cdb48
+SHA256=108a47c701425c71323f2bfa4ee0740df61eafb34935fead43c15f0bb11ff793
 VERSION=2.6.1
 BRANCH=main
 FILE=ashell/bin/siboot.zip
-BASES="${SIBOOT_BASE:-https://raw.githubusercontent.com/FrizzleM/siboot/$BRANCH https://cdn.jsdelivr.net/gh/FrizzleM/siboot@$BRANCH https://fastly.jsdelivr.net/gh/FrizzleM/siboot@$BRANCH https://gcore.jsdelivr.net/gh/FrizzleM/siboot@$BRANCH}"
+BASES="${SIBOOT_BASE:-https://raw.githubusercontent.com/Dookie234/siboot/$BRANCH https://cdn.jsdelivr.net/gh/Dookie234/siboot@$BRANCH https://fastly.jsdelivr.net/gh/Dookie234/siboot@$BRANCH https://gcore.jsdelivr.net/gh/Dookie234/siboot@$BRANCH}"
 
 DOCS="$HOME/Documents"
 WORK="$DOCS/.siboot/install"
@@ -34,7 +35,7 @@ installed=0
 if [ "$TERM_PROGRAM" != "a-Shell" ]; then
   echo "siboot runs in a-Shell or a-Shell mini, free on the"
   echo "App Store. Open one of them and paste this line there:"
-  echo "  curl -fsSL https://raw.githubusercontent.com/FrizzleM/siboot/$BRANCH/ashell/install.sh | sh"
+  echo "  curl -fsSL https://raw.githubusercontent.com/Dookie234/siboot/$BRANCH/ashell/install.sh | sh"
   ok=0
 fi
 if [ "$ok" = 1 ]; then

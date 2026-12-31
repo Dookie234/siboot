@@ -2,14 +2,17 @@
 SideInstaller, SideStore, LiveContainer + SideStore, Madeira, AltStore or any
 IPA onto the iPhone it runs on, signed with your Apple Account, with no
 computer, and has SideInstaller's tools. Python 3 as a-Shell has it, on
-BariStore's a-Shell engine (MIT; THIRD_PARTY_NOTICES.md)."""
+BariStore's a-Shell engine (MIT; THIRD_PARTY_NOTICES.md).
+
+This is an unofficial fork of FrizzleM/siboot. Its AltStore is Dookie234/AltStore,
+which works with WireGuard as well as LocalDevVPN."""
 
 VERSION = "2.6.1"
 
 # Where siboot is published: install.sh and `siboot update` read
 # ashell/install.sh and ashell/bin/siboot.zip from this branch. A version in
 # the works has its own, here and in install.sh; a release is on main.
-REPOSITORY = "FrizzleM/siboot"
+REPOSITORY = "Dookie234/siboot"
 BRANCH = "main"
 
 # The site a beta build is out on, which `build.py --beta` writes here: siboot

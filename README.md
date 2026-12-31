@@ -15,20 +15,17 @@
 
 ---
 
-> [!CAUTION]
-> **Only run siboot from the official source.**
+> [!IMPORTANT]
+> **This is an unofficial fork of [FrizzleM/siboot](https://github.com/FrizzleM/siboot), by Dookie234.**
+> FrizzleM didn't make or check it. If you want the original, get it from there.
 >
-> siboot asks for your Apple Account email and password. Anyone can fork this code, add a line that
-> uploads them to their own server, and pass it around under the same name and the same install line
-> with a different address in it.
+> What's different here:
+> - **AltStore** is [Dookie234/AltStore](https://github.com/Dookie234/AltStore), which connects through
+>   WireGuard as well as LocalDevVPN. siboot gets it from [`altstore.json`](altstore.json).
+> - The install line, `siboot update` and problem reports use this repository.
 >
-> The **only** places I publish siboot are:
-> - **Repository:** https://github.com/FrizzleM/siboot
-> - **Install line:** the one [below](#how-to-use-it), which downloads from `raw.githubusercontent.com/FrizzleM/siboot`
->   (or jsDelivr's copy of it, `@FrizzleM/siboot`)
->
-> Don't paste a siboot line from any other site, Telegram channel, Discord server or video description,
-> however official it looks. If the address in it isn't `FrizzleM/siboot`, it isn't siboot.
+> siboot asks for your Apple Account email and password, so only run a copy you trust. The changes
+> are in this repository's commits, on top of FrizzleM's.
 
 ---
 
@@ -96,7 +93,7 @@ this repository.
 3. **Run siboot.** Paste this into a-Shell (or a-Shell mini) and press Return:
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/FrizzleM/siboot/main/ashell/install.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/Dookie234/siboot/main/ashell/install.sh | sh
    ```
 
    It installs siboot and opens it, full screen. Tap **Allow** when a-Shell asks for the local network.
@@ -134,7 +131,7 @@ keeps each download, so later installs work even when GitHub can't be reached.
 | SideStore | GitHub, stable or nightly | the pairing file, anisette server and certificate, so it refreshes itself |
 | LiveContainer + SideStore | GitHub, stable or nightly | the same, plus LiveContainer's certificate link |
 | Madeira | its releases, or its newest build of main | the pairing file and signing account |
-| AltStore | apps.altstore.io, for this iOS | the pairing file |
+| AltStore | this fork's `altstore.json` (with WireGuard), for this iOS | the pairing file |
 | Any IPA | Files or a link | as above, when it's one of these |
 
 ## Compatibility
@@ -168,7 +165,7 @@ your Wi-Fi can drive it ([how](ashell#how-the-page-is-kept-to-this-iphone-and-to
 runs nothing that doesn't match. So does `siboot update`.
 
 > [!WARNING]
-> All of the above is true of **this** repository and the builds published from it. It is **not** a
+> The above describes FrizzleM's siboot, which this fork is based on. It is **not** a
 > guarantee for forks or copies found elsewhere, which can be changed to steal the Apple Account you
 > type into them.
 

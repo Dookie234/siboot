@@ -29,7 +29,7 @@ DATE = (2026, 1, 1, 0, 0, 0)
 
 
 # The install line, as install.sh and the `siboot` command print it.
-LINE = r"https://raw\.githubusercontent\.com/FrizzleM/siboot/[^/\s]+/ashell/install\.sh"
+LINE = r"https://raw\.githubusercontent\.com/Dookie234/siboot/[^/\s]+/ashell/install\.sh"
 
 
 def files():

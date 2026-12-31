@@ -41,7 +41,7 @@ Personal Hotspot, and WireGuard isn't needed. Before the first run:
 Then paste this line into a-Shell and press Return:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/FrizzleM/siboot/main/ashell/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Dookie234/siboot/main/ashell/install.sh | sh
 ```
 
 It installs siboot and opens it; later, type `siboot`. The first time, the
@@ -770,7 +770,7 @@ Pushing main publishes it: `install.sh` and `bin/siboot.zip` are read from it
 (`BRANCH`), by the install line and by `siboot update`. raw.githubusercontent.com
 caches each file for about 5 minutes and jsDelivr for 12 hours, so after a
 push, purge them on jsDelivr
-(`https://purge.jsdelivr.net/gh/FrizzleM/siboot@main/ashell/install.sh` and
+(`https://purge.jsdelivr.net/gh/Dookie234/siboot@main/ashell/install.sh` and
 `…/ashell/bin/siboot.zip`). A copy that doesn't match install.sh's SHA-256 is
 passed over for the next host.
 
