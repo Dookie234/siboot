@@ -1,0 +1,23 @@
+{
+  "name": "AltStore with WireGuard (unofficial)",
+  "identifier": "io.github.dookie234.altstore",
+  "apps": [
+    {
+      "name": "AltStore",
+      "bundleIdentifier": "com.rileytestut.AltStore",
+      "developerName": "Riley Testut, changed by Dookie234",
+      "localizedDescription": "AltStore Classic, which also connects through WireGuard. Source: https://github.com/Dookie234/AltStore",
+      "versions": [
+        {
+          "version": "2.3.5",
+          "buildVersion": "78",
+          "date": "2026-12-31",
+          "downloadURL": "https://github.com/Dookie234/AltStore/releases/download/v2.3.5-wireguard.1/AltStore.ipa",
+          "size": 41767663,
+          "sha256": "de706cda1c5336c2d68a0244864703686353067e03c5067785036db1d733e568",
+          "minOSVersion": "17.4"
+        }
+      ]
+    }
+  ]
+}
