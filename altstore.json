@@ -12,9 +12,9 @@
           "version": "2.3.5",
           "buildVersion": "78",
           "date": "2026-12-31",
-          "downloadURL": "https://github.com/Dookie234/AltStore/releases/download/v2.3.5-wireguard.1/AltStore.ipa",
-          "size": 41767663,
-          "sha256": "de706cda1c5336c2d68a0244864703686353067e03c5067785036db1d733e568",
+          "downloadURL": "https://github.com/Dookie234/AltStore/releases/download/v2.3.5-wireguard.2/AltStore.ipa",
+          "size": 41789511,
+          "sha256": "3ede1018aa6d384736610c33c31159733f2d4020fc830d79053f75f30bda04ec",
           "minOSVersion": "17.4"
         }
       ]
